@@ -762,8 +762,11 @@
   <div class="rodape">Perdeu o celular? Peça ao administrador da empresa para falar com a Saus360. <button type="button" class="btn texto" data-a="sair">Sair</button></div>`);
   }
   function qrSeguro(q) {
-    const m = /^data:image\/svg\+xml;utf-?8,(.*)$/is.exec(q || "");
-    return m ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(m[1]) : q;
+    const t = String(q || "").trim();
+    if (/^<svg[\s>]/i.test(t) || /^<\?xml/i.test(t)) return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t);
+    const m = /^data:image\/svg\+xml;(?:charset=)?utf-?8,(.*)$/is.exec(t);
+    if (m) return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(/^%3Csvg/i.test(m[1]) ? decodeURIComponent(m[1]) : m[1]);
+    return t;
   }
   function blocoQr(S2) {
     if (!S2.fator) return `<p class="mudo">Gerando o código…</p>`;
