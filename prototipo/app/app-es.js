@@ -214,6 +214,18 @@
   };
   var rotuloSemanaIso = (iso) => rotuloSemana(dataIso(iso));
   var diaMes = (iso) => dataIso(iso).toLocaleDateString(lang(), { day: "numeric", month: "short" });
+  var somaDias = (iso, n) => {
+    const d = dataIso(iso);
+    d.setDate(d.getDate() + n);
+    return isoData(d);
+  };
+  var hojeIso = () => isoData(/* @__PURE__ */ new Date());
+  var segundaIso = (iso) => isoData(segundaDe(dataIso(iso)));
+  var diaUtil = (iso) => {
+    const w = dataIso(iso).getDay();
+    return w === 6 ? somaDias(iso, 2) : w === 0 ? somaDias(iso, 1) : iso;
+  };
+  var rotuloPeriodo = (i, f) => !i ? "" : i === f ? diaMes(i) : `${diaMes(i)} – ${diaMes(f)}`;
   var primeiroNome = (n) => String(n || "").trim().split(/\s+/)[0] || "";
   function regrasSenha(s) {
     s = s || "";
@@ -337,6 +349,8 @@
     if (s.estado === "rejeitada") return `<span class="pilula erro">Rechazada</span>`;
     return `<span class="pilula">Cancelada</span>`;
   }
+  var rotuloHoras = (x) => x.modo === "semanal" && x.horas_semana != null ? `${horas(x.horas_semana)} por semana · ${horas(x.horas)}` : horas(x.horas);
+  var periodoCurto = (x) => rotuloPeriodo(x.inicio || x.semana, x.fim || x.semana);
   var pilulaPrioridade = (p) => `<span class="pilula ${p === "alta" ? "erro" : p === "media" ? "aviso" : ""}">${esc(PRIORIDADES[p] || p)}</span>`;
   function semanaNav(S2, rota) {
     const s = S2.semana, atual = semanaAtual();
@@ -349,8 +363,8 @@
   }
   function linhaPedido(s, quem) {
     return `<li class="pedido clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0">
-    <div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}<span class="mudo pequeno">${quem === "executor" ? "Pedido por " + esc(s.solicitante) : "Para " + esc(s.executor)}</span></div>
-    <span class="num">${horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo pequeno">(real ${horas(s.horas_reais)})</span>` : ""}</span>${pilulaEstado(s)}</li>`;
+    <div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}<span class="mudo pequeno">${quem === "executor" ? "Pedido por " + esc(s.solicitante) : "Para " + esc(s.executor)} · ${esc(periodoCurto(s))}</span></div>
+    <span class="num">${s.horas_na_semana != null && Number(s.horas_na_semana) !== Number(s.horas) ? `${horas(s.horas_na_semana)} <span class="mudo pequeno">esta semana, de ${horas(s.horas)}</span>` : horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo pequeno">(real ${horas(s.horas_reais)})</span>` : ""}</span>${pilulaEstado(s)}</li>`;
   }
   function telaSemana(S2) {
     const d = S2.dados.semana;
@@ -413,11 +427,11 @@
       const fechado = S2.gruposFechados[g.id];
       return `<section class="grupo grupo-${g.cor}">
       <button class="grupo-cab" data-a="grupo" data-v="${g.id}" aria-expanded="${!fechado}"><span class="seta-g${fechado ? "" : " aberta"}">${ico("seta")}</span><b>${esc(g.t)}</b><span class="mudo num">${itens.length}</span><span class="mudo num grupo-soma">${horas(itens.reduce((a, s) => a + Number(s.horas), 0))}</span></button>
-      ${fechado ? "" : `<div class="rolar"><table class="tabela empilha quadro"><thead><tr><th>Pedido</th><th>Proyecto</th><th>Quién pide</th><th>Quién hace</th><th>Semana</th><th class="dir">Horas</th><th>Estado</th></tr></thead><tbody>
+      ${fechado ? "" : `<div class="rolar"><table class="tabela empilha quadro"><thead><tr><th>Pedido</th><th>Proyecto</th><th>Quién pide</th><th>Quién hace</th><th>Período</th><th class="dir">Horas</th><th>Estado</th></tr></thead><tbody>
       ${itens.map((s) => `<tr class="clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0">
         <td class="pessoa"><b>${esc(s.descricao)}</b></td><td data-rot="Projeto"><span class="cod">${esc(s.projeto_codigo)}</span></td>
         <td data-rot="Pede">${esc(s.solicitante)}</td><td data-rot="Faz">${esc(s.executor)}</td>
-        <td data-rot="Semana" class="num">${esc(diaMes(s.semana))}</td><td data-rot="Horas" class="num dir">${horas(s.horas)}${s.horas_reais != null ? `<span class="mudo pequeno"> / ${horas(s.horas_reais)}</span>` : ""}</td>
+        <td data-rot="Período" class="num">${esc(periodoCurto(s))}</td><td data-rot="Horas" class="num dir">${esc(rotuloHoras(s))}${s.horas_reais != null ? `<span class="mudo pequeno"> / ${horas(s.horas_reais)}</span>` : ""}</td>
         <td>${pilulaEstado(s)}</td></tr>`).join("")}
       </tbody></table></div>`}</section>`;
     }).join("");
@@ -431,10 +445,7 @@
       `${msgHtml(S2)}<form data-form="solicitar" id="formSol" novalidate>
     <label class="campo"><span>Quién lo hará</span><select class="entrada" name="executor" data-disp="1"><option value="">Elige a la persona</option>${pessoas.map((p) => `<option value="${esc(p.user_id)}" ${p.user_id === f.executor ? "selected" : ""}>${esc(p.nome)}${p.cargo ? " — " + esc(p.cargo) : ""}</option>`).join("")}</select></label>
     <label class="campo"><span>Proyecto</span><select class="entrada" name="projeto"><option value="">Elige el proyecto</option>${projetos.map((p) => `<option value="${esc(p.id)}" ${p.id === f.projeto ? "selected" : ""}>${esc(p.codigo)} ${esc(p.nome)}</option>`).join("")}</select></label>
-    <div class="duas">
-      <label class="campo"><span>Semana</span><select class="entrada" name="semana" data-disp="1">${opcoesSemanas(f.semana || semanaAtual(), false, semanaAtual(), 16)}</select></label>
-      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" placeholder="Ej.: 6 o 2,5" value="${esc(f.horas || "")}" data-disp="1"></label>
-    </div>
+    ${camposPeriodo(f, "Ej.: 6 o 2,5")}
     <label class="campo"><span>Qué hay que hacer</span><textarea class="entrada" name="descricao" rows="3" maxlength="500">${esc(f.descricao || "")}</textarea></label>
   </form>
   <div class="disp" aria-live="polite">${dispHtml(S2)}</div>`,
@@ -442,17 +453,48 @@
       "larga"
     );
   }
+  var MIN_DATA = () => semanaAtual();
+  var MAX_DATA = () => somaDias(semanaAtual(), 7 * 26 + 4);
+  function camposPeriodo(f, exemplo) {
+    const modo = f.modo === "semanal" ? "semanal" : "total";
+    return `<fieldset class="periodo"><legend>Período</legend>
+    <div class="duas">
+      <label class="campo"><span>Desde</span><input class="entrada" type="date" name="inicio" min="${MIN_DATA()}" max="${MAX_DATA()}" value="${esc(f.inicio || "")}" data-disp="1" required></label>
+      <label class="campo"><span>Hasta</span><input class="entrada" type="date" name="fim" min="${esc(f.inicio || MIN_DATA())}" max="${MAX_DATA()}" value="${esc(f.fim || "")}" data-disp="1" required></label>
+    </div>
+    <div class="atalhos" role="group" aria-label="Atajos de período"><button type="button" class="btn texto" data-a="periodo-rapido" data-v="0">Esta semana</button><button type="button" class="btn texto" data-a="periodo-rapido" data-v="1">Próxima semana</button><button type="button" class="btn texto" data-a="periodo-rapido" data-v="2">2 semanas</button><button type="button" class="btn texto" data-a="periodo-rapido" data-v="4">4 semanas</button></div>
+  </fieldset>
+  <div class="campo horas-modo"><label for="hPed">Horas</label>
+    <div class="linha-campo"><input id="hPed" class="entrada" name="horas" inputmode="decimal" placeholder="${esc(modo === "semanal" ? "Ej.: 8" : exemplo)}" value="${esc(f.horas || "")}" data-disp="1">
+      <div class="segmento" role="radiogroup" aria-label="Cómo contar las horas">
+        <label><input type="radio" name="modo" value="total" data-disp="1" ${modo === "total" ? "checked" : ""}><span>en total</span></label>
+        <label><input type="radio" name="modo" value="semanal" data-disp="1" ${modo === "semanal" ? "checked" : ""}><span>por semana</span></label>
+      </div></div>
+    <small>${modo === "semanal" ? "Cada semana del período recibe esas horas; las semanas incompletas reciben la parte de sus días hábiles." : "El total se reparte entre los días hábiles (lunes a viernes) del período."}</small></div>`;
+  }
+  function listaSemanas(semanas, emProva) {
+    return `<ul class="semanas-carga">${semanas.map((x) => {
+      const cap = Number(x.capacidade), usado = Number(x.rotina) + Number(x.ausencias) + Number(x.aprovadas), hp = Number(x.horas_pedido || 0), livre = Number(x.livre);
+      const naoCabe = hp > 0 && hp > livre;
+      const pU = cap ? Math.min(100, Math.round(usado * 100 / cap)) : 0, pP = cap ? Math.min(100 - pU, Math.round(hp * 100 / cap)) : 0;
+      return `<li class="${naoCabe ? "nao-cabe" : ""}"><span class="sc-sem num">${esc(diaMes(x.semana))}</span>
+      <span class="cel-barra"><i data-w="${pU}"></i>${pP ? `<em data-x="${pU}" data-w="${pP}"></em>` : ""}</span>
+      <span class="sc-txt num">${hp ? `<b>${horas(hp)}</b> ${emProva ? "de este pedido" : "del pedido"} · ` : ""}${livre >= 0 ? horas(livre) + " libres" : horas(-livre) + " por encima"}</span></li>`;
+    }).join("")}</ul>`;
+  }
   function dispHtml(S2) {
     return !S2.f.executor ? `<p class="mudo pequeno">Elige a la persona para ver su disponibilidad.</p>` : !S2.disp ? carregando : blocoDisp(S2, S2.disp);
   }
   function blocoDisp(S2, d) {
-    const h = Number(String(S2.f.horas || "").replace(",", ".")) || 0, livre = Number(d.livre), nome = esc(primeiroNome(d.nome_executor));
-    const quem = !h ? "" : d.decide_executor ? `<p class="disp-quem ok">${nome} decide solo: ${horas(h)} está dentro del límite de ${horas(d.limite)} y cabe en la semana.</p>` : `<p class="disp-quem">Quién decide: <b>${esc(d.decisor)}</b>, porque ${h > Number(d.limite) ? `pasa del límite de ${horas(d.limite)}` : "no cabe en la semana"}.</p>`;
-    return `${regua({ titulo: "Semana de " + d.nome_executor, capacidade: d.capacidade, rotina: d.rotina, ausencias: d.ausencias, aprovadas: d.aprovadas, pendentes: Number(d.pendentes) + h })}
-    ${h ? `<p class="pequeno mudo">La parte rayada incluye este pedido (${horas(h)}). Los pendientes no descuentan hasta que se aprueban.</p>` : ""}
+    const h = Number(String(S2.f.horas || "").replace(",", ".")) || 0, nome = esc(primeiroNome(d.nome_executor)), sem = d.semanas || [];
+    const tot = Number(d.total || 0), varias = sem.length > 1;
+    const quem = !h ? "" : d.decide_executor ? `<p class="disp-quem ok">${nome} decide solo: ${horas(tot)} está dentro del límite de ${horas(d.limite)} y cabe ${varias ? "en todas las semanas" : "en la semana"}.</p>` : `<p class="disp-quem">Quién decide: <b>${esc(d.decisor)}</b>, porque ${d.passa_limite ? `${varias ? "el total " : ""}pasa del límite de ${horas(d.limite)}` : varias ? "no cabe en todas las semanas" : "no cabe en la semana"}.</p>`;
+    const um = sem[0] || {};
+    const carga = !varias ? regua({ titulo: "Semana de " + d.nome_executor, capacidade: um.capacidade, rotina: um.rotina, ausencias: um.ausencias, aprovadas: um.aprovadas, pendentes: Number(um.pendentes || 0) + Number(um.horas_pedido || 0) }) + (h ? `<p class="pequeno mudo">La parte rayada incluye este pedido (${horas(um.horas_pedido || 0)}). Los pendientes no descuentan hasta que se aprueban.</p>` : "") : `<div class="disp-cab"><b>Semanas de ${esc(d.nome_executor)}</b>${h ? `<span class="num">${horas(tot)} en ${sem.filter((x) => Number(x.horas_pedido) > 0).length} semanas</span>` : ""}</div>${listaSemanas(sem, true)}`;
+    return `${carga}
     ${quem}
-    ${h && livre < h ? `<div class="msg aviso">No cabe: ${nome} tiene ${horas(Math.max(0, livre))} libres esta semana.${d.proxima_semana ? ` La próxima semana con espacio es ${esc(rotuloSemanaIso(d.proxima_semana))} (${horas(d.proxima_livre)} libres).` : " En las próximas 12 semanas tampoco hay espacio."}</div>
-      ${d.proxima_semana ? `<button class="btn" data-a="usar-semana" data-v="${esc(d.proxima_semana)}">Usar la semana de ${esc(diaMes(d.proxima_semana))}</button>` : ""}` : ""}`;
+    ${h && d.cabe === false ? `<div class="msg aviso">No cabe: ${varias ? `en al menos una semana ${nome} no tiene suficientes horas libres.` : `${nome} tiene ${horas(Math.max(0, Number(um.livre)))} libres esta semana.`}${d.proximo_inicio ? ` El próximo período con espacio es ${esc(rotuloPeriodo(d.proximo_inicio, d.proximo_fim))}.` : " En las próximas 12 semanas tampoco hay espacio."}</div>
+      ${d.proximo_inicio ? `<button class="btn" data-a="usar-periodo" data-i="${esc(d.proximo_inicio)}" data-f="${esc(d.proximo_fim)}">Usar ${esc(rotuloPeriodo(d.proximo_inicio, d.proximo_fim))}</button>` : ""}` : ""}`;
   }
   function gavetaAusencia(S2, gaveta2) {
     const f = S2.f;
@@ -474,7 +516,7 @@
     let decisao = "";
     if (p.responder && ultimaCp) {
       decisao = `<div class="decisao"><h3>${esc(ultimaCp.autor)} propuso otra cosa</h3>
-      <p><b class="num">${horas(ultimaCp.horas)}</b> en la semana de <b>${esc(rotuloSemanaIso(ultimaCp.semana))}</b>, en lugar de ${horas(s.horas)} en la semana de ${esc(rotuloSemanaIso(s.semana))}.</p>
+      <p><b class="num">${esc(rotuloHoras(ultimaCp))}</b> en <b>${esc(periodoCurto(ultimaCp))}</b>, en lugar de ${esc(rotuloHoras(s))} en ${esc(periodoCurto(s))}.</p>
       ${ultimaCp.mensagem ? `<blockquote>${esc(ultimaCp.mensagem)}</blockquote>` : ""}
       <p class="pequeno mudo">${ultimaCp.autor_papel === "chefe" ? "Viene del jefe directo: si la aceptas, el pedido queda aprobado." : "Viene de quien lo hará: si la aceptas y cabe en el límite de esa persona, queda aprobado; si no, pasa al jefe directo."}</p>
       <div class="acoes"><button class="btn prim" data-a="cp-aceitar">Aceptar</button><button class="btn" data-a="cp-recusar">Mantener el pedido original</button></div></div>`;
@@ -484,15 +526,19 @@
       <div class="acoes"><button class="btn perigo">Rechazar pedido</button><button type="button" class="btn texto" data-a="acao-det" data-v="">Volver</button></div></form>`;
     } else if (acao2 === "contrapropor") {
       decisao = `<form class="decisao" data-form="contrapropor" novalidate><h3>Contraproponer</h3>
-      <div class="duas"><label class="campo"><span>Semana</span><select class="entrada" name="semana">${opcoesSemanas(s.semana >= semanaAtual() ? s.semana : semanaAtual(), false, semanaAtual(), 16)}</select></label>
-      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" value="${esc(String(s.horas).replace(".", ","))}"></label></div>
+      ${camposPeriodo(S2.fcp || {
+        inicio: s.inicio >= semanaAtual() ? s.inicio : hojeIso(),
+        fim: s.fim >= semanaAtual() ? s.fim : hojeIso(),
+        modo: s.modo,
+        horas: String(s.modo === "semanal" ? s.horas_semana : s.horas).replace(".", ",")
+      }, "Ej.: 6")}
       <label class="campo"><span>Mensaje</span><textarea class="entrada" name="mensagem" rows="2" maxlength="500" placeholder="Ej.: Esta semana estoy lleno; la próxima puedo."></textarea></label>
       <div class="acoes"><button class="btn prim">Enviar contrapropuesta</button><button type="button" class="btn texto" data-a="acao-det" data-v="">Volver</button></div></form>`;
     } else if (p.aprovar || p.recusar || p.contrapropor) {
       decisao = `<div class="decisao">
-      ${p.aprovar ? `<form data-form="aprovar" novalidate>${p.precisa_justificativa ? `<div class="msg aviso">Aprobar supera la capacidad de ${esc(s.executor)} esta semana (${horas(Math.max(0, p.livre))} libres). Necesita una justificación.</div>
+      ${p.aprovar ? `<form data-form="aprovar" novalidate>${p.precisa_justificativa ? `<div class="msg aviso">Aprobar supera la capacidad de ${esc(s.executor)} ${(s.semanas || []).length > 1 ? "en al menos una semana" : "esta semana"}. Necesita una justificación.</div>
         <label class="campo"><span>Justificación (obligatoria)</span><textarea class="entrada" name="justificativa" rows="2" maxlength="500"></textarea></label>` : ""}
-        <div class="acoes"><button class="btn prim">Aprobar ${horas(s.horas)}</button>${p.contrapropor ? `<button type="button" class="btn" data-a="acao-det" data-v="contrapropor">Contraproponer</button>` : ""}${p.recusar ? `<button type="button" class="btn perigo" data-a="acao-det" data-v="recusar">Rechazar</button>` : ""}</div></form>` : `${s.decisor_id && s.decisor_id !== S2.ctx.user_id ? `<p class="pequeno mudo">Quien aprueba es ${esc(s.decisor)}: ${horas(s.horas)} pasa de tu límite o no cabe en tu semana. Igual puedes contraproponer o rechazar.</p>` : ""}
+        <div class="acoes"><button class="btn prim">Aprobar ${horas(s.horas)}</button>${p.contrapropor ? `<button type="button" class="btn" data-a="acao-det" data-v="contrapropor">Contraproponer</button>` : ""}${p.recusar ? `<button type="button" class="btn perigo" data-a="acao-det" data-v="recusar">Rechazar</button>` : ""}</div></form>` : `${s.decisor_id && s.decisor_id !== S2.ctx.user_id ? `<p class="pequeno mudo">Quien aprueba es ${esc(s.decisor)}: ${p.passa_limite ? `el total (${horas(s.horas)}) pasa de tu límite de ${horas(s.limite)}` : "el pedido no cabe en tus semanas"}. Igual puedes contraproponer o rechazar.</p>` : ""}
         <div class="acoes">${p.contrapropor ? `<button class="btn" data-a="acao-det" data-v="contrapropor">Contraproponer</button>` : ""}${p.recusar ? `<button class="btn perigo" data-a="acao-det" data-v="recusar">Rechazar</button>` : ""}</div>`}
     </div>`;
     }
@@ -502,7 +548,7 @@
     }
     const linhaTempo = [
       ...(s.historico || []).map((h) => ({ em: h.em, f: fraseHistorico(h) })).filter((x) => x.f).map((x) => ({ em: x.em, html: `<span class="ev-txt">${esc(x.f)}</span>` })),
-      ...(s.contrapropostas || []).map((x) => ({ em: x.criado_em, html: `<span class="ev-txt"><b>${esc(x.autor)}</b> contrapropuso ${horas(x.horas)} en la semana de ${esc(diaMes(x.semana))}${x.mensagem ? `: “${esc(x.mensagem)}”` : ""} <span class="pilula ${x.resposta === "aceita" ? "ok" : x.resposta === "recusada" ? "erro" : "info"}">${esc({ pendente: "Esperando respuesta", aceita: "Aceptada", recusada: "No aceptada" }[x.resposta])}</span></span>` })),
+      ...(s.contrapropostas || []).map((x) => ({ em: x.criado_em, html: `<span class="ev-txt"><b>${esc(x.autor)}</b> contrapropuso ${esc(rotuloHoras(x))} en ${esc(periodoCurto(x))}${x.mensagem ? `: “${esc(x.mensagem)}”` : ""} <span class="pilula ${x.resposta === "aceita" ? "ok" : x.resposta === "recusada" ? "erro" : "info"}">${esc({ pendente: "Esperando respuesta", aceita: "Aceptada", recusada: "No aceptada" }[x.resposta])}</span></span>` })),
       ...(s.comentarios || []).map((x) => ({ em: x.criado_em, html: `<div class="balao${x.meu ? " meu" : ""}"><b>${esc(x.autor)}</b><p>${esc(x.texto)}</p></div>`, comentario: true }))
     ].sort((a, b) => String(a.em).localeCompare(String(b.em)));
     return gaveta2(
@@ -511,12 +557,12 @@
     <div class="det-topo">${pilulaEstado(s)}<span class="mudo pequeno">Creada ${esc(haQuanto(s.criado_em))}</span></div>
     <dl class="det-dados">
       <div><dt>Quién pide</dt><dd>${esc(s.solicitante)}</dd></div><div><dt>Quién hace</dt><dd>${esc(s.executor)}</dd></div>
-      <div><dt>Semana</dt><dd>${esc(rotuloSemanaIso(s.semana))}</dd></div><div><dt>Horas</dt><dd class="num">${horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo">(real ${horas(s.horas_reais)})</span>` : ""}</dd></div>
+      <div><dt>Período</dt><dd>${esc(periodoCurto(s))}${Number(s.n_semanas) > 1 ? ` <span class="mudo">(${esc(s.n_semanas)} semanas)</span>` : ""}</dd></div><div><dt>Horas</dt><dd class="num">${esc(rotuloHoras(s))}${s.horas_reais != null ? ` <span class="mudo">(real ${horas(s.horas_reais)})</span>` : ""}</dd></div>
       <div><dt>Proyecto</dt><dd>${esc(s.projeto_codigo)} ${esc(s.projeto)}</dd></div>
       ${s.aprovado_por ? `<div><dt>${s.estado === "rejeitada" ? "Rechazado por" : "Aprobado por"}</dt><dd>${esc(s.aprovado_por)}</dd></div>` : s.estado === "pendente" ? `<div><dt>Quién decide</dt><dd>${esc(s.decisor)}</dd></div>` : ""}
     </dl>
     ${s.justificativa ? `<p class="pequeno"><b>Justificación:</b> ${esc(s.justificativa)}</p>` : ""}${s.motivo_rejeicao ? `<p class="pequeno"><b>Motivo del rechazo:</b> ${esc(s.motivo_rejeicao)}</p>` : ""}
-    <div class="det-carga">${regua({ titulo: "Semana de " + s.executor, capacidade: c.capacidade, rotina: c.rotina, ausencias: c.ausencias, aprovadas: c.aprovadas, pendentes: c.pendentes })}</div>
+    <div class="det-carga">${(s.semanas || []).length > 1 ? `<div class="disp-cab"><b>Semanas de ${esc(s.executor)}</b></div>${listaSemanas(s.semanas, s.estado === "pendente" || s.estado === "contraproposta")}` : regua({ titulo: "Semana de " + s.executor, capacidade: c.capacidade, rotina: c.rotina, ausencias: c.ausencias, aprovadas: c.aprovadas, pendentes: c.pendentes })}</div>
     ${decisao}
     <h3 class="det-titulo">Negociación</h3>
     <div class="linha-tempo">${linhaTempo.map((x) => `<div class="ev${x.comentario ? " ev-com" : ""}"><span class="ev-quando num">${esc(dataHora(x.em))}</span>${x.html}</div>`).join("")}</div>
@@ -553,8 +599,8 @@
       if (!itens.length) return "";
       return `<div class="painel"><div class="painel-cab"><h3>${esc(t)}</h3><span class="mudo pequeno">${itens.length}</span></div><ul class="lista-pedidos">
       ${itens.map((s) => `<li class="pedido clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0"><div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}
-        <span class="mudo pequeno">${s.solicitante_id === S2.ctx.user_id ? "Le pediste a " + esc(s.executor) : esc(s.solicitante) + (s.executor_id === S2.ctx.user_id ? " te pide" : " pide a " + esc(s.executor))}, semana de ${esc(diaMes(s.semana))}</span></div>
-        <span class="num">${horas(s.horas)}</span>${pilulaEstado(s)}</li>`).join("")}</ul></div>`;
+        <span class="mudo pequeno">${s.solicitante_id === S2.ctx.user_id ? "Le pediste a " + esc(s.executor) : esc(s.solicitante) + (s.executor_id === S2.ctx.user_id ? " te pide" : " pide a " + esc(s.executor))} · ${esc(periodoCurto(s))}</span></div>
+        <span class="num">${esc(rotuloHoras(s))}</span>${pilulaEstado(s)}</li>`).join("")}</ul></div>`;
     }).join("");
   }
   function telaProjetos(S2) {
@@ -1101,7 +1147,7 @@
   }
 
   // src/app.js
-  var ERROS_ES = JSON.parse("{\"Entre para continuar.\":\"Inicia sesión para continuar.\",\"Confirme seu e-mail antes de criar a empresa.\":\"Confirma tu correo antes de crear la empresa.\",\"Informe o nome da empresa.\":\"Escribe el nombre de la empresa.\",\"Informe seu nome.\":\"Escribe tu nombre.\",\"Você já criou 3 empresas. Fale com a Saus360 para criar mais.\":\"Ya creaste 3 empresas. Habla con Saus360 para crear más.\",\"Confirme seu e-mail para aceitar o convite.\":\"Confirma tu correo para aceptar la invitación.\",\"Este convite não vale mais. Peça um novo ao administrador.\":\"Esta invitación ya no vale. Pide una nueva al administrador.\",\"Este convite foi enviado para outro e-mail.\":\"Esta invitación se envió a otro correo.\",\"O Saus360 Equipe está desativado para esta empresa.\":\"Saus360 Equipe está desactivado para esta empresa.\",\"Só o administrador da empresa pode fazer isso.\":\"Solo el administrador de la empresa puede hacer esto.\",\"Confirme a verificação em duas etapas para continuar.\":\"Confirma la verificación en dos pasos para continuar.\",\"Acesso restrito à Saus360.\":\"Acceso restringido a Saus360.\",\"Confira o e-mail.\":\"Revisa el correo.\",\"Informe o nome da pessoa.\":\"Escribe el nombre de la persona.\",\"Papel inválido.\":\"Rol inválido.\",\"A capacidade semanal vai de 0 a 80 horas.\":\"La capacidad semanal va de 0 a 80 horas.\",\"A rotina fixa não pode passar da capacidade.\":\"La rutina fija no puede superar la capacidad.\",\"Essa pessoa já faz parte da empresa.\":\"Esa persona ya forma parte de la empresa.\",\"O chefe direto precisa ser alguém ativo da empresa.\":\"El jefe directo tiene que ser alguien activo de la empresa.\",\"O plano desta empresa chegou ao limite de pessoas.\":\"El plan de esta empresa llegó al límite de personas.\",\"Convite não encontrado.\":\"Invitación no encontrada.\",\"Pessoa não encontrada nesta empresa.\":\"Persona no encontrada en esta empresa.\",\"Informe o nome.\":\"Escribe el nombre.\",\"A pessoa não pode ser chefe de si mesma.\":\"La persona no puede ser su propio jefe.\",\"Esse chefe criaria um ciclo: ele já responde a esta pessoa.\":\"Ese jefe crearía un ciclo: él ya responde a esta persona.\",\"A empresa precisa de pelo menos um administrador ativo.\":\"La empresa necesita al menos un administrador activo.\",\"O limite de aprovação vai de 0 a 80 horas.\":\"El límite de aprobación va de 0 a 80 horas.\",\"A inatividade vai de 5 a 480 minutos.\":\"La inactividad va de 5 a 480 minutos.\",\"Plano inválido.\":\"Plan inválido.\",\"Empresa não encontrada.\":\"Empresa no encontrada.\",\"Não foi possível criar o convite.\":\"No se pudo crear la invitación.\",\"O convite foi criado, mas o e-mail não saiu. Tente de novo em alguns minutos.\":\"La invitación se creó, pero el correo no salió. Inténtalo de nuevo en unos minutos.\",\"A contraproposta precisa mudar a semana ou as horas.\":\"La contrapropuesta tiene que cambiar la semana o las horas.\",\"A semana começa na segunda-feira.\":\"La semana empieza el lunes.\",\"Aprovar acima da capacidade exige uma justificativa.\":\"Aprobar por encima de la capacidad exige una justificación.\",\"As ausências passariam da sua capacidade na semana.\":\"Las ausencias superarían tu capacidad de la semana.\",\"Ausência não encontrada.\":\"Ausencia no encontrada.\",\"Descreva o que precisa ser feito.\":\"Describe lo que hay que hacer.\",\"Escolha esta semana ou uma das próximas.\":\"Elige esta semana o una de las próximas.\",\"Escolha outra pessoa: o pedido é para alguém fazer horas para você.\":\"Elige a otra persona: el pedido es para que alguien haga horas para ti.\",\"Escolha um projeto ativo.\":\"Elige un proyecto activo.\",\"Escolha uma pessoa ativa da empresa.\":\"Elige a una persona activa de la empresa.\",\"Escolha uma semana dentro dos próximos 6 meses.\":\"Elige una semana dentro de los próximos 6 meses.\",\"Escreva o comentário (até 1000 caracteres).\":\"Escribe el comentario (hasta 1000 caracteres).\",\"Esta solicitação não está esperando aprovação.\":\"Esta solicitud no está esperando aprobación.\",\"Esta solicitação não está esperando decisão.\":\"Esta solicitud no está esperando decisión.\",\"Este pedido passa do seu limite de aprovação ou não cabe na sua semana: quem aprova é %.\":\"Este pedido pasa de tu límite de aprobación o no cabe en tu semana: quien aprueba es %.\",\"Informe as horas em passos de meia hora (de 0 a 80).\":\"Indica las horas en pasos de media hora (de 0 a 80).\",\"Informe as horas em passos de meia hora (de 0,5 a 80).\":\"Indica las horas en pasos de media hora (de 0,5 a 80).\",\"Informe as horas em passos de meia hora.\":\"Indica las horas en pasos de media hora.\",\"Informe o nome do projeto.\":\"Indica el nombre del proyecto.\",\"Já existe um projeto com esse código.\":\"Ya existe un proyecto con ese código.\",\"Não há contraproposta esperando resposta.\":\"No hay ninguna contrapropuesta esperando respuesta.\",\"O código do projeto vai de 1 a 20 caracteres.\":\"El código del proyecto va de 1 a 20 caracteres.\",\"O responsável precisa ser alguém ativo da empresa.\":\"El responsable tiene que ser alguien activo de la empresa.\",\"Pessoa não encontrada.\":\"Persona no encontrada.\",\"Projeto não encontrado.\":\"Proyecto no encontrado.\",\"Recusar exige um motivo.\":\"Rechazar exige un motivo.\",\"Registre as horas reais quando a semana começar.\":\"Registra las horas reales cuando empiece la semana.\",\"Solicitação não encontrada.\":\"Solicitud no encontrada.\",\"Só dá para contrapropor um pedido que espera decisão.\":\"Solo se puede contraproponer un pedido que espera decisión.\",\"Só dá para registrar ausências das últimas 4 semanas em diante.\":\"Solo se pueden registrar ausencias desde las últimas 4 semanas en adelante.\",\"Só dá para registrar horas de um pedido aprovado.\":\"Solo se pueden registrar horas de un pedido aprobado.\",\"Só quem fez o pedido pode cancelar.\":\"Solo quien hizo el pedido puede cancelarlo.\",\"Só quem fez o pedido responde à contraproposta.\":\"Solo quien hizo el pedido responde la contrapropuesta.\",\"Só quem fez o trabalho registra as horas reais.\":\"Solo quien hizo el trabajo registra las horas reales.\",\"Só quem vai fazer o trabalho ou o chefe direto dessa pessoa podem contrapropor.\":\"Solo quien hará el trabajo o su jefe directo pueden contraproponer.\",\"Você não pode aprovar esta solicitação.\":\"No puedes aprobar esta solicitud.\",\"Você não pode recusar esta solicitação.\":\"No puedes rechazar esta solicitud.\",\"Você não tem acesso a esta empresa.\":\"No tienes acceso a esta empresa.\"}");
+  var ERROS_ES = JSON.parse("{\"Entre para continuar.\":\"Inicia sesión para continuar.\",\"Confirme seu e-mail antes de criar a empresa.\":\"Confirma tu correo antes de crear la empresa.\",\"Informe o nome da empresa.\":\"Escribe el nombre de la empresa.\",\"Informe seu nome.\":\"Escribe tu nombre.\",\"Você já criou 3 empresas. Fale com a Saus360 para criar mais.\":\"Ya creaste 3 empresas. Habla con Saus360 para crear más.\",\"Confirme seu e-mail para aceitar o convite.\":\"Confirma tu correo para aceptar la invitación.\",\"Este convite não vale mais. Peça um novo ao administrador.\":\"Esta invitación ya no vale. Pide una nueva al administrador.\",\"Este convite foi enviado para outro e-mail.\":\"Esta invitación se envió a otro correo.\",\"O Saus360 Equipe está desativado para esta empresa.\":\"Saus360 Equipe está desactivado para esta empresa.\",\"Só o administrador da empresa pode fazer isso.\":\"Solo el administrador de la empresa puede hacer esto.\",\"Confirme a verificação em duas etapas para continuar.\":\"Confirma la verificación en dos pasos para continuar.\",\"Acesso restrito à Saus360.\":\"Acceso restringido a Saus360.\",\"Confira o e-mail.\":\"Revisa el correo.\",\"Informe o nome da pessoa.\":\"Escribe el nombre de la persona.\",\"Papel inválido.\":\"Rol inválido.\",\"A capacidade semanal vai de 0 a 80 horas.\":\"La capacidad semanal va de 0 a 80 horas.\",\"A rotina fixa não pode passar da capacidade.\":\"La rutina fija no puede superar la capacidad.\",\"Essa pessoa já faz parte da empresa.\":\"Esa persona ya forma parte de la empresa.\",\"O chefe direto precisa ser alguém ativo da empresa.\":\"El jefe directo tiene que ser alguien activo de la empresa.\",\"O plano desta empresa chegou ao limite de pessoas.\":\"El plan de esta empresa llegó al límite de personas.\",\"Convite não encontrado.\":\"Invitación no encontrada.\",\"Pessoa não encontrada nesta empresa.\":\"Persona no encontrada en esta empresa.\",\"Informe o nome.\":\"Escribe el nombre.\",\"A pessoa não pode ser chefe de si mesma.\":\"La persona no puede ser su propio jefe.\",\"Esse chefe criaria um ciclo: ele já responde a esta pessoa.\":\"Ese jefe crearía un ciclo: él ya responde a esta persona.\",\"A empresa precisa de pelo menos um administrador ativo.\":\"La empresa necesita al menos un administrador activo.\",\"O limite de aprovação vai de 0 a 80 horas.\":\"El límite de aprobación va de 0 a 80 horas.\",\"A inatividade vai de 5 a 480 minutos.\":\"La inactividad va de 5 a 480 minutos.\",\"Plano inválido.\":\"Plan inválido.\",\"Empresa não encontrada.\":\"Empresa no encontrada.\",\"Não foi possível criar o convite.\":\"No se pudo crear la invitación.\",\"O convite foi criado, mas o e-mail não saiu. Tente de novo em alguns minutos.\":\"La invitación se creó, pero el correo no salió. Inténtalo de nuevo en unos minutos.\",\"A contraproposta precisa mudar a semana ou as horas.\":\"La contrapropuesta tiene que cambiar la semana o las horas.\",\"A semana começa na segunda-feira.\":\"La semana empieza el lunes.\",\"Aprovar acima da capacidade exige uma justificativa.\":\"Aprobar por encima de la capacidad exige una justificación.\",\"As ausências passariam da sua capacidade na semana.\":\"Las ausencias superarían tu capacidad de la semana.\",\"Ausência não encontrada.\":\"Ausencia no encontrada.\",\"Descreva o que precisa ser feito.\":\"Describe lo que hay que hacer.\",\"Escolha esta semana ou uma das próximas.\":\"Elige esta semana o una de las próximas.\",\"Escolha outra pessoa: o pedido é para alguém fazer horas para você.\":\"Elige a otra persona: el pedido es para que alguien haga horas para ti.\",\"Escolha um projeto ativo.\":\"Elige un proyecto activo.\",\"Escolha uma pessoa ativa da empresa.\":\"Elige a una persona activa de la empresa.\",\"Escolha uma semana dentro dos próximos 6 meses.\":\"Elige una semana dentro de los próximos 6 meses.\",\"Escreva o comentário (até 1000 caracteres).\":\"Escribe el comentario (hasta 1000 caracteres).\",\"Esta solicitação não está esperando aprovação.\":\"Esta solicitud no está esperando aprobación.\",\"Esta solicitação não está esperando decisão.\":\"Esta solicitud no está esperando decisión.\",\"Informe as horas em passos de meia hora (de 0 a 80).\":\"Indica las horas en pasos de media hora (de 0 a 80).\",\"Informe as horas em passos de meia hora (de 0,5 a 80).\":\"Indica las horas en pasos de media hora (de 0,5 a 80).\",\"Informe as horas em passos de meia hora.\":\"Indica las horas en pasos de media hora.\",\"Informe o nome do projeto.\":\"Indica el nombre del proyecto.\",\"Já existe um projeto com esse código.\":\"Ya existe un proyecto con ese código.\",\"Não há contraproposta esperando resposta.\":\"No hay ninguna contrapropuesta esperando respuesta.\",\"O código do projeto vai de 1 a 20 caracteres.\":\"El código del proyecto va de 1 a 20 caracteres.\",\"O responsável precisa ser alguém ativo da empresa.\":\"El responsable tiene que ser alguien activo de la empresa.\",\"Pessoa não encontrada.\":\"Persona no encontrada.\",\"Projeto não encontrado.\":\"Proyecto no encontrado.\",\"Recusar exige um motivo.\":\"Rechazar exige un motivo.\",\"Registre as horas reais quando a semana começar.\":\"Registra las horas reales cuando empiece la semana.\",\"Solicitação não encontrada.\":\"Solicitud no encontrada.\",\"Só dá para contrapropor um pedido que espera decisão.\":\"Solo se puede contraproponer un pedido que espera decisión.\",\"Só dá para registrar ausências das últimas 4 semanas em diante.\":\"Solo se pueden registrar ausencias desde las últimas 4 semanas en adelante.\",\"Só dá para registrar horas de um pedido aprovado.\":\"Solo se pueden registrar horas de un pedido aprobado.\",\"Só quem fez o pedido pode cancelar.\":\"Solo quien hizo el pedido puede cancelarlo.\",\"Só quem fez o pedido responde à contraproposta.\":\"Solo quien hizo el pedido responde la contrapropuesta.\",\"Só quem fez o trabalho registra as horas reais.\":\"Solo quien hizo el trabajo registra las horas reales.\",\"Só quem vai fazer o trabalho ou o chefe direto dessa pessoa podem contrapropor.\":\"Solo quien hará el trabajo o su jefe directo pueden contraproponer.\",\"Você não pode aprovar esta solicitação.\":\"No puedes aprobar esta solicitud.\",\"Você não pode recusar esta solicitação.\":\"No puedes rechazar esta solicitud.\",\"Você não tem acesso a esta empresa.\":\"No tienes acceso a esta empresa.\",\"Este pedido passa do seu limite de aprovação ou não cabe nas suas semanas: quem aprova é %.\":\"Este pedido pasa de tu límite de aprobación o no cabe en tus semanas: quien aprueba es %.\",\"Informe o início e o fim do período.\":\"Indica el inicio y el fin del período.\",\"O fim do período precisa ser depois do início.\":\"El fin del período tiene que ser después del inicio.\",\"O período precisa começar nesta semana ou depois.\":\"El período tiene que empezar esta semana o después.\",\"Escolha um período dentro dos próximos 6 meses.\":\"Elige un período dentro de los próximos 6 meses.\",\"Escolha se as horas são o total ou por semana.\":\"Elige si las horas son el total o por semana.\",\"Informe as horas por semana em passos de meia hora (de 0,5 a 80).\":\"Indica las horas por semana en pasos de media hora (de 0,5 a 80).\",\"Informe o total de horas em passos de meia hora.\":\"Indica el total de horas en pasos de media hora.\",\"O período precisa ter pelo menos um dia útil (segunda a sexta).\":\"El período tiene que tener al menos un día hábil (lunes a viernes).\",\"Uma semana ficaria com mais de 80 h. Aumente o período ou diminua as horas.\":\"Una semana quedaría con más de 80 h. Alarga el período o baja las horas.\",\"A contraproposta precisa mudar o período ou as horas.\":\"La contrapropuesta tiene que cambiar el período o las horas.\",\"Registre as horas reais quando o período começar.\":\"Registra las horas reales cuando empiece el período.\"}");
   var GOTRUE = [
     [/sending .*email|email address not authorized|error sending/i, "No pudimos enviar el correo ahora. El envío de correos del piloto aún se está configurando."],
     [/rate limit|too many/i, "Demasiados pedidos seguidos. Espera unos minutos e inténtalo de nuevo."],
@@ -1195,15 +1241,27 @@
         h = `<div class="carregando">Cargando…</div>`;
     }
     const ativo = document.activeElement, foco = ativo && ativo.name, cursor = ativo && typeof ativo.selectionStart === "number" ? ativo.selectionStart : null;
-    const digitado = {};
-    app.querySelectorAll(".gaveta textarea[name], .gaveta input[name]:not([type=hidden]):not([type=checkbox]):not([type=password]), .filtros input[name]").forEach((el) => {
-      if (el.value) digitado[el.closest("form") ? (el.closest("form").dataset.form || "") + ":" + el.name : el.name] = el.value;
+    const chave = (el) => {
+      const f = el.closest("form");
+      return (f ? f.dataset.form || f.id || "" : "") + ":" + el.name + (el.type === "radio" ? "=" + el.value : "");
+    };
+    const campos = "input[name]:not([type=hidden]):not([type=file]), textarea[name], select[name]";
+    const mudados = /* @__PURE__ */ new Map();
+    app.querySelectorAll(campos).forEach((el) => {
+      if (el.type === "checkbox" || el.type === "radio") {
+        if (el.checked !== el.defaultChecked) mudados.set(chave(el), el.checked);
+      } else if (el.tagName === "SELECT") {
+        const o = el.options[el.selectedIndex];
+        if (o && !o.defaultSelected) mudados.set(chave(el), el.value);
+      } else if (el.value !== el.defaultValue) mudados.set(chave(el), el.value);
     });
     app.innerHTML = h;
     aplicarMedidas(app);
-    app.querySelectorAll(".gaveta textarea[name], .gaveta input[name]:not([type=hidden]):not([type=checkbox]):not([type=password]), .filtros input[name]").forEach((el) => {
-      const k = el.closest("form") ? (el.closest("form").dataset.form || "") + ":" + el.name : el.name;
-      if (!el.value && digitado[k] != null) el.value = digitado[k];
+    if (mudados.size) app.querySelectorAll(campos).forEach((el) => {
+      const k = chave(el);
+      if (!mudados.has(k)) return;
+      if (el.type === "checkbox" || el.type === "radio") el.checked = mudados.get(k);
+      else el.value = mudados.get(k);
     });
     if (foco) {
       const el = app.querySelector(`[name="${foco}"]`);
@@ -1483,13 +1541,13 @@
     clearTimeout(dispT);
     dispT = setTimeout(async () => {
       const f = S.f, seq = ++dispSeq;
-      if (!f.executor || !f.semana) {
+      if (!f.executor || !f.inicio || !f.fim || f.fim < f.inicio) {
         S.disp = null;
         return atualizarDisp();
       }
       const h = numero(f.horas);
       try {
-        const d = await rpc("eq_disponibilidade", { e: S.emp.id, u: f.executor, s: f.semana, h: h > 0 ? h : 0 });
+        const d = await rpc("eq_disponibilidade", { e: S.emp.id, u: f.executor, p_inicio: f.inicio, p_fim: f.fim, p_modo: f.modo === "semanal" ? "semanal" : "total", p_valor: h > 0 ? h : 0 });
         if (seq !== dispSeq) return;
         const p = (S.dados.pessoas || []).find((x) => x.user_id === f.executor);
         S.disp = { ...d, nome_executor: p ? p.nome : "" };
@@ -1499,9 +1557,31 @@
       atualizarDisp();
     }, 250);
   }
+  function periodoRapido(n) {
+    const base = diaUtil(hojeIso());
+    if (n === 1) {
+      const i = somaDias(segundaIso(base), 7);
+      return [i, somaDias(i, 4)];
+    }
+    const semanas = n === 0 ? 1 : n;
+    return [base, somaDias(segundaIso(base), 7 * (semanas - 1) + 4)];
+  }
+  function erroPeriodo(v) {
+    const h = numero(v.horas), semanal = v.modo === "semanal";
+    if (!v.inicio || !v.fim) return "Indica el inicio y el fin del período.";
+    if (v.fim < v.inicio) return "El fin del período tiene que ser después del inicio.";
+    if (!(h > 0 && h * 2 === Math.floor(h * 2) && h <= (semanal ? 80 : 2e3))) return semanal ? "Indica las horas por semana en pasos de media hora (de 0,5 a 80)." : "Indica el total de horas en pasos de media hora.";
+    return null;
+  }
+  function ajustarTextoModo(form, modo) {
+    const inp = form.querySelector('[name="horas"]'), dica = form.querySelector(".horas-modo small");
+    if (inp) inp.placeholder = modo === "semanal" ? "Ej.: 8" : "Ej.: 6 o 2,5";
+    if (dica) dica.textContent = modo === "semanal" ? "Cada semana del período recibe esas horas; las semanas incompletas reciben la parte de sus días hábiles." : "El total se reparte entre los días hábiles (lunes a viernes) del período.";
+  }
   function atualizarDisp() {
     const box = app.querySelector(".gaveta .disp");
     if (S.gaveta !== "nova-sol" || !box) return;
+    if (!S.f.executor || !S.f.inicio || !S.f.fim) S.disp = null;
     box.innerHTML = dispHtml(S);
     aplicarMedidas(box);
   }
@@ -1846,13 +1926,22 @@
     if (tipo === "solicitar") {
       Object.assign(S.f, v);
       const h = numero(v.horas);
-      const p = !v.executor ? "Elige quién lo hará." : !v.projeto ? "Elige el proyecto." : !(h > 0 && h <= 80 && h * 2 === Math.floor(h * 2)) ? "Indica las horas en pasos de media hora (de 0,5 a 80)." : (v.descricao || "").trim().length < 3 ? "Describe lo que hay que hacer." : null;
+      const p = !v.executor ? "Elige quién lo hará." : !v.projeto ? "Elige el proyecto." : erroPeriodo(v) || ((v.descricao || "").trim().length < 3 ? "Describe lo que hay que hacer." : null);
       if (p) {
         S.msg = { tipo: "erro", texto: p };
         return render();
       }
       return passo(async () => {
-        const id = await rpc("eq_solicitar", { e: S.emp.id, p_executor: v.executor, p_projeto: v.projeto, p_semana: v.semana, p_horas: h, p_descricao: v.descricao.trim() });
+        const id = await rpc("eq_solicitar", {
+          e: S.emp.id,
+          p_executor: v.executor,
+          p_projeto: v.projeto,
+          p_inicio: v.inicio,
+          p_fim: v.fim,
+          p_modo: v.modo === "semanal" ? "semanal" : "total",
+          p_valor: h,
+          p_descricao: v.descricao.trim()
+        });
         S.f = {};
         S.disp = null;
         toast("Pedido enviado.");
@@ -1893,20 +1982,20 @@
       });
     }
     if (tipo === "contrapropor") {
-      const h = numero(v.horas);
-      if (!(h > 0 && h <= 80 && h * 2 === Math.floor(h * 2))) {
-        S.msg = { tipo: "erro", texto: "Indica las horas en pasos de media hora (de 0,5 a 80)." };
+      const h = numero(v.horas), p = erroPeriodo(v);
+      if (p) {
+        S.msg = { tipo: "erro", texto: p };
         return render();
       }
       return passo(async () => {
-        await rpc("eq_contrapropor", { p_id: S.detalhe.id, p_semana: v.semana, p_horas: h, p_mensagem: (v.mensagem || "").trim() });
+        await rpc("eq_contrapropor", { p_id: S.detalhe.id, p_inicio: v.inicio, p_fim: v.fim, p_modo: v.modo === "semanal" ? "semanal" : "total", p_valor: h, p_mensagem: (v.mensagem || "").trim() });
         await depoisDeAgir("Contrapropuesta enviada.");
       });
     }
     if (tipo === "horas-reais") {
       const h = numero(v.horas);
-      if (!(h >= 0 && h <= 80 && h * 2 === Math.floor(h * 2))) {
-        S.msg = { tipo: "erro", texto: "Indica las horas en pasos de media hora (de 0 a 80)." };
+      if (!(h >= 0 && h <= 2e3 && h * 2 === Math.floor(h * 2))) {
+        S.msg = { tipo: "erro", texto: "Indica las horas en pasos de media hora." };
         return render();
       }
       return passo(async () => {
@@ -2050,21 +2139,35 @@
       return carregarRota();
     }
     if (a === "nova-sol") {
+      let [i, f] = periodoRapido(0);
+      if (S.rota === "semana" && S.semana > semanaAtual()) {
+        i = S.semana;
+        f = somaDias(S.semana, 4);
+      }
       S.gaveta = "nova-sol";
-      S.f = { semana: S.rota === "semana" ? S.semana : semanaAtual() };
+      S.f = { inicio: i, fim: f, modo: "total" };
       S.disp = null;
       limparMsg();
       render();
       await garantirListas();
       return render();
     }
-    if (a === "usar-semana") {
-      S.f.semana = el.dataset.v;
-      const sel = app.querySelector('#formSol [name="semana"]');
-      if (sel) sel.value = el.dataset.v;
-      S.disp = null;
-      atualizarDisp();
-      return pedirDisp();
+    if (a === "periodo-rapido" || a === "usar-periodo") {
+      const [i, f] = a === "usar-periodo" ? [el.dataset.i, el.dataset.f] : periodoRapido(Number(el.dataset.v));
+      const form = el.closest(".gaveta").querySelector("form#formSol, form[data-form=contrapropor]");
+      if (!form) return;
+      form.querySelector('[name="inicio"]').value = i;
+      const fi = form.querySelector('[name="fim"]');
+      fi.value = f;
+      fi.min = i;
+      if (form.id === "formSol") {
+        S.f.inicio = i;
+        S.f.fim = f;
+        S.disp = null;
+        atualizarDisp();
+        pedirDisp();
+      } else S.fcp = Object.fromEntries(new FormData(form));
+      return;
     }
     if (a === "nova-ausencia") {
       S.gaveta = "ausencia";
@@ -2087,6 +2190,7 @@
     if (a === "abrir-sol") return abrirSolicitacao(el.dataset.id);
     if (a === "acao-det") {
       S.acaoDet = el.dataset.v || null;
+      S.fcp = null;
       limparMsg();
       return render();
     }
@@ -2274,14 +2378,28 @@
       render();
       carregarRota();
     }
+    if (t.name === "inicio" && t.type === "date" && t.form) {
+      const fi = t.form.querySelector('[name="fim"]');
+      if (fi) {
+        fi.min = t.value;
+        if (t.value && (!fi.value || fi.value < t.value)) {
+          const sex = somaDias(segundaIso(t.value), 4);
+          fi.value = sex >= t.value ? sex : somaDias(sex, 7);
+          if (t.form.id === "formSol") S.f.fim = fi.value;
+        }
+      }
+    }
+    if (t.name === "modo" && t.type === "radio" && t.form) ajustarTextoModo(t.form, t.value);
+    guardarContraproposta(t);
     if (t.closest && t.closest("#formSol")) {
+      if (t.type === "radio" && !t.checked) return;
       const mudou = S.f[t.name] !== t.value;
       S.f[t.name] = t.value;
-      if (t.tagName === "SELECT" && t.dataset.disp && mudou) {
+      if (t.dataset.disp && (t.tagName === "SELECT" || t.type === "date" || t.type === "radio") && mudou) {
         S.disp = null;
         atualizarDisp();
         pedirDisp();
-      }
+      } else if (t.dataset.disp && t.type === "date") pedirDisp();
     }
   });
   app.addEventListener("input", (ev) => {
@@ -2299,12 +2417,19 @@
         carregarRota();
       }, 350);
     }
-    if (i.tagName !== "SELECT" && i.closest && i.closest("#formSol")) {
+    guardarContraproposta(i);
+    if (i.tagName !== "SELECT" && i.type !== "radio" && i.closest && i.closest("#formSol")) {
       S.f[i.name] = i.value;
-      if (i.name === "horas") pedirDisp();
+      if (i.name === "horas" || i.type === "date") pedirDisp();
     }
   });
   var buscaT = null;
+  function guardarContraproposta(t) {
+    const form = t.closest && t.closest("form[data-form=contrapropor]");
+    if (!form || !t.name || t.type === "radio" && !t.checked) return;
+    if (!S.fcp) S.fcp = Object.fromEntries(new FormData(form));
+    S.fcp[t.name] = t.value;
+  }
   document.addEventListener("click", (ev) => {
     if (S.avisosAbertos && !ev.target.closest(".sino-caixa")) {
       S.avisosAbertos = false;

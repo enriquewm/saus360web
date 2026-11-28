@@ -214,6 +214,18 @@
   };
   var rotuloSemanaIso = (iso) => rotuloSemana(dataIso(iso));
   var diaMes = (iso) => dataIso(iso).toLocaleDateString(lang(), { day: "numeric", month: "short" });
+  var somaDias = (iso, n) => {
+    const d = dataIso(iso);
+    d.setDate(d.getDate() + n);
+    return isoData(d);
+  };
+  var hojeIso = () => isoData(/* @__PURE__ */ new Date());
+  var segundaIso = (iso) => isoData(segundaDe(dataIso(iso)));
+  var diaUtil = (iso) => {
+    const w = dataIso(iso).getDay();
+    return w === 6 ? somaDias(iso, 2) : w === 0 ? somaDias(iso, 1) : iso;
+  };
+  var rotuloPeriodo = (i, f) => !i ? "" : i === f ? diaMes(i) : `${diaMes(i)} – ${diaMes(f)}`;
   var primeiroNome = (n) => String(n || "").trim().split(/\s+/)[0] || "";
   function regrasSenha(s) {
     s = s || "";
@@ -337,6 +349,8 @@
     if (s.estado === "rejeitada") return `<span class="pilula erro">Recusada</span>`;
     return `<span class="pilula">Cancelada</span>`;
   }
+  var rotuloHoras = (x) => x.modo === "semanal" && x.horas_semana != null ? `${horas(x.horas_semana)} por semana · ${horas(x.horas)}` : horas(x.horas);
+  var periodoCurto = (x) => rotuloPeriodo(x.inicio || x.semana, x.fim || x.semana);
   var pilulaPrioridade = (p) => `<span class="pilula ${p === "alta" ? "erro" : p === "media" ? "aviso" : ""}">${esc(PRIORIDADES[p] || p)}</span>`;
   function semanaNav(S2, rota) {
     const s = S2.semana, atual = semanaAtual();
@@ -349,8 +363,8 @@
   }
   function linhaPedido(s, quem) {
     return `<li class="pedido clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0">
-    <div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}<span class="mudo pequeno">${quem === "executor" ? "Pedido por " + esc(s.solicitante) : "Para " + esc(s.executor)}</span></div>
-    <span class="num">${horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo pequeno">(real ${horas(s.horas_reais)})</span>` : ""}</span>${pilulaEstado(s)}</li>`;
+    <div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}<span class="mudo pequeno">${quem === "executor" ? "Pedido por " + esc(s.solicitante) : "Para " + esc(s.executor)} · ${esc(periodoCurto(s))}</span></div>
+    <span class="num">${s.horas_na_semana != null && Number(s.horas_na_semana) !== Number(s.horas) ? `${horas(s.horas_na_semana)} <span class="mudo pequeno">nesta semana, de ${horas(s.horas)}</span>` : horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo pequeno">(real ${horas(s.horas_reais)})</span>` : ""}</span>${pilulaEstado(s)}</li>`;
   }
   function telaSemana(S2) {
     const d = S2.dados.semana;
@@ -413,11 +427,11 @@
       const fechado = S2.gruposFechados[g.id];
       return `<section class="grupo grupo-${g.cor}">
       <button class="grupo-cab" data-a="grupo" data-v="${g.id}" aria-expanded="${!fechado}"><span class="seta-g${fechado ? "" : " aberta"}">${ico("seta")}</span><b>${esc(g.t)}</b><span class="mudo num">${itens.length}</span><span class="mudo num grupo-soma">${horas(itens.reduce((a, s) => a + Number(s.horas), 0))}</span></button>
-      ${fechado ? "" : `<div class="rolar"><table class="tabela empilha quadro"><thead><tr><th>Pedido</th><th>Projeto</th><th>Quem pede</th><th>Quem faz</th><th>Semana</th><th class="dir">Horas</th><th>Status</th></tr></thead><tbody>
+      ${fechado ? "" : `<div class="rolar"><table class="tabela empilha quadro"><thead><tr><th>Pedido</th><th>Projeto</th><th>Quem pede</th><th>Quem faz</th><th>Período</th><th class="dir">Horas</th><th>Status</th></tr></thead><tbody>
       ${itens.map((s) => `<tr class="clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0">
         <td class="pessoa"><b>${esc(s.descricao)}</b></td><td data-rot="Projeto"><span class="cod">${esc(s.projeto_codigo)}</span></td>
         <td data-rot="Pede">${esc(s.solicitante)}</td><td data-rot="Faz">${esc(s.executor)}</td>
-        <td data-rot="Semana" class="num">${esc(diaMes(s.semana))}</td><td data-rot="Horas" class="num dir">${horas(s.horas)}${s.horas_reais != null ? `<span class="mudo pequeno"> / ${horas(s.horas_reais)}</span>` : ""}</td>
+        <td data-rot="Período" class="num">${esc(periodoCurto(s))}</td><td data-rot="Horas" class="num dir">${esc(rotuloHoras(s))}${s.horas_reais != null ? `<span class="mudo pequeno"> / ${horas(s.horas_reais)}</span>` : ""}</td>
         <td>${pilulaEstado(s)}</td></tr>`).join("")}
       </tbody></table></div>`}</section>`;
     }).join("");
@@ -431,10 +445,7 @@
       `${msgHtml(S2)}<form data-form="solicitar" id="formSol" novalidate>
     <label class="campo"><span>Quem vai fazer</span><select class="entrada" name="executor" data-disp="1"><option value="">Escolha a pessoa</option>${pessoas.map((p) => `<option value="${esc(p.user_id)}" ${p.user_id === f.executor ? "selected" : ""}>${esc(p.nome)}${p.cargo ? " — " + esc(p.cargo) : ""}</option>`).join("")}</select></label>
     <label class="campo"><span>Projeto</span><select class="entrada" name="projeto"><option value="">Escolha o projeto</option>${projetos.map((p) => `<option value="${esc(p.id)}" ${p.id === f.projeto ? "selected" : ""}>${esc(p.codigo)} ${esc(p.nome)}</option>`).join("")}</select></label>
-    <div class="duas">
-      <label class="campo"><span>Semana</span><select class="entrada" name="semana" data-disp="1">${opcoesSemanas(f.semana || semanaAtual(), false, semanaAtual(), 16)}</select></label>
-      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" placeholder="Ex.: 6 ou 2,5" value="${esc(f.horas || "")}" data-disp="1"></label>
-    </div>
+    ${camposPeriodo(f, "Ex.: 6 ou 2,5")}
     <label class="campo"><span>O que precisa ser feito</span><textarea class="entrada" name="descricao" rows="3" maxlength="500">${esc(f.descricao || "")}</textarea></label>
   </form>
   <div class="disp" aria-live="polite">${dispHtml(S2)}</div>`,
@@ -442,17 +453,48 @@
       "larga"
     );
   }
+  var MIN_DATA = () => semanaAtual();
+  var MAX_DATA = () => somaDias(semanaAtual(), 7 * 26 + 4);
+  function camposPeriodo(f, exemplo) {
+    const modo = f.modo === "semanal" ? "semanal" : "total";
+    return `<fieldset class="periodo"><legend>Período</legend>
+    <div class="duas">
+      <label class="campo"><span>De</span><input class="entrada" type="date" name="inicio" min="${MIN_DATA()}" max="${MAX_DATA()}" value="${esc(f.inicio || "")}" data-disp="1" required></label>
+      <label class="campo"><span>Até</span><input class="entrada" type="date" name="fim" min="${esc(f.inicio || MIN_DATA())}" max="${MAX_DATA()}" value="${esc(f.fim || "")}" data-disp="1" required></label>
+    </div>
+    <div class="atalhos" role="group" aria-label="Atalhos de período"><button type="button" class="btn texto" data-a="periodo-rapido" data-v="0">Esta semana</button><button type="button" class="btn texto" data-a="periodo-rapido" data-v="1">Próxima semana</button><button type="button" class="btn texto" data-a="periodo-rapido" data-v="2">2 semanas</button><button type="button" class="btn texto" data-a="periodo-rapido" data-v="4">4 semanas</button></div>
+  </fieldset>
+  <div class="campo horas-modo"><label for="hPed">Horas</label>
+    <div class="linha-campo"><input id="hPed" class="entrada" name="horas" inputmode="decimal" placeholder="${esc(modo === "semanal" ? "Ex.: 8" : exemplo)}" value="${esc(f.horas || "")}" data-disp="1">
+      <div class="segmento" role="radiogroup" aria-label="Como contar as horas">
+        <label><input type="radio" name="modo" value="total" data-disp="1" ${modo === "total" ? "checked" : ""}><span>no total</span></label>
+        <label><input type="radio" name="modo" value="semanal" data-disp="1" ${modo === "semanal" ? "checked" : ""}><span>por semana</span></label>
+      </div></div>
+    <small>${modo === "semanal" ? "Cada semana do período recebe essas horas; semanas incompletas recebem a parte dos dias úteis." : "O total se reparte pelos dias úteis (segunda a sexta) do período."}</small></div>`;
+  }
+  function listaSemanas(semanas, emProva) {
+    return `<ul class="semanas-carga">${semanas.map((x) => {
+      const cap = Number(x.capacidade), usado = Number(x.rotina) + Number(x.ausencias) + Number(x.aprovadas), hp = Number(x.horas_pedido || 0), livre = Number(x.livre);
+      const naoCabe = hp > 0 && hp > livre;
+      const pU = cap ? Math.min(100, Math.round(usado * 100 / cap)) : 0, pP = cap ? Math.min(100 - pU, Math.round(hp * 100 / cap)) : 0;
+      return `<li class="${naoCabe ? "nao-cabe" : ""}"><span class="sc-sem num">${esc(diaMes(x.semana))}</span>
+      <span class="cel-barra"><i data-w="${pU}"></i>${pP ? `<em data-x="${pU}" data-w="${pP}"></em>` : ""}</span>
+      <span class="sc-txt num">${hp ? `<b>${horas(hp)}</b> ${emProva ? "deste pedido" : "do pedido"} · ` : ""}${livre >= 0 ? horas(livre) + " livres" : horas(-livre) + " acima"}</span></li>`;
+    }).join("")}</ul>`;
+  }
   function dispHtml(S2) {
     return !S2.f.executor ? `<p class="mudo pequeno">Escolha a pessoa para ver a disponibilidade dela.</p>` : !S2.disp ? carregando : blocoDisp(S2, S2.disp);
   }
   function blocoDisp(S2, d) {
-    const h = Number(String(S2.f.horas || "").replace(",", ".")) || 0, livre = Number(d.livre), nome = esc(primeiroNome(d.nome_executor));
-    const quem = !h ? "" : d.decide_executor ? `<p class="disp-quem ok">${nome} decide sozinho: ${horas(h)} está dentro do limite de ${horas(d.limite)} e cabe na semana.</p>` : `<p class="disp-quem">Quem decide: <b>${esc(d.decisor)}</b>, porque ${h > Number(d.limite) ? `passa do limite de ${horas(d.limite)}` : "não cabe na semana"}.</p>`;
-    return `${regua({ titulo: "Semana de " + d.nome_executor, capacidade: d.capacidade, rotina: d.rotina, ausencias: d.ausencias, aprovadas: d.aprovadas, pendentes: Number(d.pendentes) + h })}
-    ${h ? `<p class="pequeno mudo">A parte riscada inclui este pedido (${horas(h)}). Pendentes não descontam até serem aprovados.</p>` : ""}
+    const h = Number(String(S2.f.horas || "").replace(",", ".")) || 0, nome = esc(primeiroNome(d.nome_executor)), sem = d.semanas || [];
+    const tot = Number(d.total || 0), varias = sem.length > 1;
+    const quem = !h ? "" : d.decide_executor ? `<p class="disp-quem ok">${nome} decide sozinho: ${horas(tot)} está dentro do limite de ${horas(d.limite)} e cabe ${varias ? "em todas as semanas" : "na semana"}.</p>` : `<p class="disp-quem">Quem decide: <b>${esc(d.decisor)}</b>, porque ${d.passa_limite ? `${varias ? "o total " : ""}passa do limite de ${horas(d.limite)}` : varias ? "não cabe em todas as semanas" : "não cabe na semana"}.</p>`;
+    const um = sem[0] || {};
+    const carga = !varias ? regua({ titulo: "Semana de " + d.nome_executor, capacidade: um.capacidade, rotina: um.rotina, ausencias: um.ausencias, aprovadas: um.aprovadas, pendentes: Number(um.pendentes || 0) + Number(um.horas_pedido || 0) }) + (h ? `<p class="pequeno mudo">A parte riscada inclui este pedido (${horas(um.horas_pedido || 0)}). Pendentes não descontam até serem aprovados.</p>` : "") : `<div class="disp-cab"><b>Semanas de ${esc(d.nome_executor)}</b>${h ? `<span class="num">${horas(tot)} em ${sem.filter((x) => Number(x.horas_pedido) > 0).length} semanas</span>` : ""}</div>${listaSemanas(sem, true)}`;
+    return `${carga}
     ${quem}
-    ${h && livre < h ? `<div class="msg aviso">Não cabe: ${nome} tem ${horas(Math.max(0, livre))} livres nesta semana.${d.proxima_semana ? ` A próxima semana com espaço é ${esc(rotuloSemanaIso(d.proxima_semana))} (${horas(d.proxima_livre)} livres).` : " Nas próximas 12 semanas também não há espaço."}</div>
-      ${d.proxima_semana ? `<button class="btn" data-a="usar-semana" data-v="${esc(d.proxima_semana)}">Usar a semana de ${esc(diaMes(d.proxima_semana))}</button>` : ""}` : ""}`;
+    ${h && d.cabe === false ? `<div class="msg aviso">Não cabe: ${varias ? `em pelo menos uma semana ${nome} não tem horas livres suficientes.` : `${nome} tem ${horas(Math.max(0, Number(um.livre)))} livres nesta semana.`}${d.proximo_inicio ? ` O próximo período com espaço é ${esc(rotuloPeriodo(d.proximo_inicio, d.proximo_fim))}.` : " Nas próximas 12 semanas também não há espaço."}</div>
+      ${d.proximo_inicio ? `<button class="btn" data-a="usar-periodo" data-i="${esc(d.proximo_inicio)}" data-f="${esc(d.proximo_fim)}">Usar ${esc(rotuloPeriodo(d.proximo_inicio, d.proximo_fim))}</button>` : ""}` : ""}`;
   }
   function gavetaAusencia(S2, gaveta2) {
     const f = S2.f;
@@ -474,7 +516,7 @@
     let decisao = "";
     if (p.responder && ultimaCp) {
       decisao = `<div class="decisao"><h3>${esc(ultimaCp.autor)} propôs outra coisa</h3>
-      <p><b class="num">${horas(ultimaCp.horas)}</b> na semana de <b>${esc(rotuloSemanaIso(ultimaCp.semana))}</b>, em vez de ${horas(s.horas)} na semana de ${esc(rotuloSemanaIso(s.semana))}.</p>
+      <p><b class="num">${esc(rotuloHoras(ultimaCp))}</b> em <b>${esc(periodoCurto(ultimaCp))}</b>, em vez de ${esc(rotuloHoras(s))} em ${esc(periodoCurto(s))}.</p>
       ${ultimaCp.mensagem ? `<blockquote>${esc(ultimaCp.mensagem)}</blockquote>` : ""}
       <p class="pequeno mudo">${ultimaCp.autor_papel === "chefe" ? "Vem do chefe direto: se você aceitar, o pedido fica aprovado." : "Vem de quem vai fazer: se você aceitar e couber no limite dessa pessoa, fica aprovado; senão vai para o chefe direto."}</p>
       <div class="acoes"><button class="btn prim" data-a="cp-aceitar">Aceitar</button><button class="btn" data-a="cp-recusar">Manter o pedido original</button></div></div>`;
@@ -484,15 +526,19 @@
       <div class="acoes"><button class="btn perigo">Recusar pedido</button><button type="button" class="btn texto" data-a="acao-det" data-v="">Voltar</button></div></form>`;
     } else if (acao2 === "contrapropor") {
       decisao = `<form class="decisao" data-form="contrapropor" novalidate><h3>Contrapropor</h3>
-      <div class="duas"><label class="campo"><span>Semana</span><select class="entrada" name="semana">${opcoesSemanas(s.semana >= semanaAtual() ? s.semana : semanaAtual(), false, semanaAtual(), 16)}</select></label>
-      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" value="${esc(String(s.horas).replace(".", ","))}"></label></div>
+      ${camposPeriodo(S2.fcp || {
+        inicio: s.inicio >= semanaAtual() ? s.inicio : hojeIso(),
+        fim: s.fim >= semanaAtual() ? s.fim : hojeIso(),
+        modo: s.modo,
+        horas: String(s.modo === "semanal" ? s.horas_semana : s.horas).replace(".", ",")
+      }, "Ex.: 6")}
       <label class="campo"><span>Mensagem</span><textarea class="entrada" name="mensagem" rows="2" maxlength="500" placeholder="Ex.: Essa semana estou cheio; na próxima consigo."></textarea></label>
       <div class="acoes"><button class="btn prim">Enviar contraproposta</button><button type="button" class="btn texto" data-a="acao-det" data-v="">Voltar</button></div></form>`;
     } else if (p.aprovar || p.recusar || p.contrapropor) {
       decisao = `<div class="decisao">
-      ${p.aprovar ? `<form data-form="aprovar" novalidate>${p.precisa_justificativa ? `<div class="msg aviso">Aprovar passa da capacidade de ${esc(s.executor)} nesta semana (${horas(Math.max(0, p.livre))} livres). Precisa de uma justificativa.</div>
+      ${p.aprovar ? `<form data-form="aprovar" novalidate>${p.precisa_justificativa ? `<div class="msg aviso">Aprovar passa da capacidade de ${esc(s.executor)} ${(s.semanas || []).length > 1 ? "em pelo menos uma semana" : "nesta semana"}. Precisa de uma justificativa.</div>
         <label class="campo"><span>Justificativa (obrigatória)</span><textarea class="entrada" name="justificativa" rows="2" maxlength="500"></textarea></label>` : ""}
-        <div class="acoes"><button class="btn prim">Aprovar ${horas(s.horas)}</button>${p.contrapropor ? `<button type="button" class="btn" data-a="acao-det" data-v="contrapropor">Contrapropor</button>` : ""}${p.recusar ? `<button type="button" class="btn perigo" data-a="acao-det" data-v="recusar">Recusar</button>` : ""}</div></form>` : `${s.decisor_id && s.decisor_id !== S2.ctx.user_id ? `<p class="pequeno mudo">Quem aprova é ${esc(s.decisor)}: ${horas(s.horas)} passa do seu limite ou não cabe na sua semana. Você ainda pode contrapropor ou recusar.</p>` : ""}
+        <div class="acoes"><button class="btn prim">Aprovar ${horas(s.horas)}</button>${p.contrapropor ? `<button type="button" class="btn" data-a="acao-det" data-v="contrapropor">Contrapropor</button>` : ""}${p.recusar ? `<button type="button" class="btn perigo" data-a="acao-det" data-v="recusar">Recusar</button>` : ""}</div></form>` : `${s.decisor_id && s.decisor_id !== S2.ctx.user_id ? `<p class="pequeno mudo">Quem aprova é ${esc(s.decisor)}: ${p.passa_limite ? `o total (${horas(s.horas)}) passa do seu limite de ${horas(s.limite)}` : "o pedido não cabe nas suas semanas"}. Você ainda pode contrapropor ou recusar.</p>` : ""}
         <div class="acoes">${p.contrapropor ? `<button class="btn" data-a="acao-det" data-v="contrapropor">Contrapropor</button>` : ""}${p.recusar ? `<button class="btn perigo" data-a="acao-det" data-v="recusar">Recusar</button>` : ""}</div>`}
     </div>`;
     }
@@ -502,7 +548,7 @@
     }
     const linhaTempo = [
       ...(s.historico || []).map((h) => ({ em: h.em, f: fraseHistorico(h) })).filter((x) => x.f).map((x) => ({ em: x.em, html: `<span class="ev-txt">${esc(x.f)}</span>` })),
-      ...(s.contrapropostas || []).map((x) => ({ em: x.criado_em, html: `<span class="ev-txt"><b>${esc(x.autor)}</b> contrapropôs ${horas(x.horas)} na semana de ${esc(diaMes(x.semana))}${x.mensagem ? `: “${esc(x.mensagem)}”` : ""} <span class="pilula ${x.resposta === "aceita" ? "ok" : x.resposta === "recusada" ? "erro" : "info"}">${esc({ pendente: "Esperando resposta", aceita: "Aceita", recusada: "Não aceita" }[x.resposta])}</span></span>` })),
+      ...(s.contrapropostas || []).map((x) => ({ em: x.criado_em, html: `<span class="ev-txt"><b>${esc(x.autor)}</b> contrapropôs ${esc(rotuloHoras(x))} em ${esc(periodoCurto(x))}${x.mensagem ? `: “${esc(x.mensagem)}”` : ""} <span class="pilula ${x.resposta === "aceita" ? "ok" : x.resposta === "recusada" ? "erro" : "info"}">${esc({ pendente: "Esperando resposta", aceita: "Aceita", recusada: "Não aceita" }[x.resposta])}</span></span>` })),
       ...(s.comentarios || []).map((x) => ({ em: x.criado_em, html: `<div class="balao${x.meu ? " meu" : ""}"><b>${esc(x.autor)}</b><p>${esc(x.texto)}</p></div>`, comentario: true }))
     ].sort((a, b) => String(a.em).localeCompare(String(b.em)));
     return gaveta2(
@@ -511,12 +557,12 @@
     <div class="det-topo">${pilulaEstado(s)}<span class="mudo pequeno">Criada ${esc(haQuanto(s.criado_em))}</span></div>
     <dl class="det-dados">
       <div><dt>Quem pede</dt><dd>${esc(s.solicitante)}</dd></div><div><dt>Quem faz</dt><dd>${esc(s.executor)}</dd></div>
-      <div><dt>Semana</dt><dd>${esc(rotuloSemanaIso(s.semana))}</dd></div><div><dt>Horas</dt><dd class="num">${horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo">(real ${horas(s.horas_reais)})</span>` : ""}</dd></div>
+      <div><dt>Período</dt><dd>${esc(periodoCurto(s))}${Number(s.n_semanas) > 1 ? ` <span class="mudo">(${esc(s.n_semanas)} semanas)</span>` : ""}</dd></div><div><dt>Horas</dt><dd class="num">${esc(rotuloHoras(s))}${s.horas_reais != null ? ` <span class="mudo">(real ${horas(s.horas_reais)})</span>` : ""}</dd></div>
       <div><dt>Projeto</dt><dd>${esc(s.projeto_codigo)} ${esc(s.projeto)}</dd></div>
       ${s.aprovado_por ? `<div><dt>${s.estado === "rejeitada" ? "Recusado por" : "Aprovado por"}</dt><dd>${esc(s.aprovado_por)}</dd></div>` : s.estado === "pendente" ? `<div><dt>Quem decide</dt><dd>${esc(s.decisor)}</dd></div>` : ""}
     </dl>
     ${s.justificativa ? `<p class="pequeno"><b>Justificativa:</b> ${esc(s.justificativa)}</p>` : ""}${s.motivo_rejeicao ? `<p class="pequeno"><b>Motivo da recusa:</b> ${esc(s.motivo_rejeicao)}</p>` : ""}
-    <div class="det-carga">${regua({ titulo: "Semana de " + s.executor, capacidade: c.capacidade, rotina: c.rotina, ausencias: c.ausencias, aprovadas: c.aprovadas, pendentes: c.pendentes })}</div>
+    <div class="det-carga">${(s.semanas || []).length > 1 ? `<div class="disp-cab"><b>Semanas de ${esc(s.executor)}</b></div>${listaSemanas(s.semanas, s.estado === "pendente" || s.estado === "contraproposta")}` : regua({ titulo: "Semana de " + s.executor, capacidade: c.capacidade, rotina: c.rotina, ausencias: c.ausencias, aprovadas: c.aprovadas, pendentes: c.pendentes })}</div>
     ${decisao}
     <h3 class="det-titulo">Negociação</h3>
     <div class="linha-tempo">${linhaTempo.map((x) => `<div class="ev${x.comentario ? " ev-com" : ""}"><span class="ev-quando num">${esc(dataHora(x.em))}</span>${x.html}</div>`).join("")}</div>
@@ -553,8 +599,8 @@
       if (!itens.length) return "";
       return `<div class="painel"><div class="painel-cab"><h3>${esc(t)}</h3><span class="mudo pequeno">${itens.length}</span></div><ul class="lista-pedidos">
       ${itens.map((s) => `<li class="pedido clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0"><div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}
-        <span class="mudo pequeno">${s.solicitante_id === S2.ctx.user_id ? "Você pediu a " + esc(s.executor) : esc(s.solicitante) + (s.executor_id === S2.ctx.user_id ? " pede a você" : " pede a " + esc(s.executor))}, semana de ${esc(diaMes(s.semana))}</span></div>
-        <span class="num">${horas(s.horas)}</span>${pilulaEstado(s)}</li>`).join("")}</ul></div>`;
+        <span class="mudo pequeno">${s.solicitante_id === S2.ctx.user_id ? "Você pediu a " + esc(s.executor) : esc(s.solicitante) + (s.executor_id === S2.ctx.user_id ? " pede a você" : " pede a " + esc(s.executor))} · ${esc(periodoCurto(s))}</span></div>
+        <span class="num">${esc(rotuloHoras(s))}</span>${pilulaEstado(s)}</li>`).join("")}</ul></div>`;
     }).join("");
   }
   function telaProjetos(S2) {
@@ -1195,15 +1241,27 @@
         h = `<div class="carregando">Carregando…</div>`;
     }
     const ativo = document.activeElement, foco = ativo && ativo.name, cursor = ativo && typeof ativo.selectionStart === "number" ? ativo.selectionStart : null;
-    const digitado = {};
-    app.querySelectorAll(".gaveta textarea[name], .gaveta input[name]:not([type=hidden]):not([type=checkbox]):not([type=password]), .filtros input[name]").forEach((el) => {
-      if (el.value) digitado[el.closest("form") ? (el.closest("form").dataset.form || "") + ":" + el.name : el.name] = el.value;
+    const chave = (el) => {
+      const f = el.closest("form");
+      return (f ? f.dataset.form || f.id || "" : "") + ":" + el.name + (el.type === "radio" ? "=" + el.value : "");
+    };
+    const campos = "input[name]:not([type=hidden]):not([type=file]), textarea[name], select[name]";
+    const mudados = /* @__PURE__ */ new Map();
+    app.querySelectorAll(campos).forEach((el) => {
+      if (el.type === "checkbox" || el.type === "radio") {
+        if (el.checked !== el.defaultChecked) mudados.set(chave(el), el.checked);
+      } else if (el.tagName === "SELECT") {
+        const o = el.options[el.selectedIndex];
+        if (o && !o.defaultSelected) mudados.set(chave(el), el.value);
+      } else if (el.value !== el.defaultValue) mudados.set(chave(el), el.value);
     });
     app.innerHTML = h;
     aplicarMedidas(app);
-    app.querySelectorAll(".gaveta textarea[name], .gaveta input[name]:not([type=hidden]):not([type=checkbox]):not([type=password]), .filtros input[name]").forEach((el) => {
-      const k = el.closest("form") ? (el.closest("form").dataset.form || "") + ":" + el.name : el.name;
-      if (!el.value && digitado[k] != null) el.value = digitado[k];
+    if (mudados.size) app.querySelectorAll(campos).forEach((el) => {
+      const k = chave(el);
+      if (!mudados.has(k)) return;
+      if (el.type === "checkbox" || el.type === "radio") el.checked = mudados.get(k);
+      else el.value = mudados.get(k);
     });
     if (foco) {
       const el = app.querySelector(`[name="${foco}"]`);
@@ -1483,13 +1541,13 @@
     clearTimeout(dispT);
     dispT = setTimeout(async () => {
       const f = S.f, seq = ++dispSeq;
-      if (!f.executor || !f.semana) {
+      if (!f.executor || !f.inicio || !f.fim || f.fim < f.inicio) {
         S.disp = null;
         return atualizarDisp();
       }
       const h = numero(f.horas);
       try {
-        const d = await rpc("eq_disponibilidade", { e: S.emp.id, u: f.executor, s: f.semana, h: h > 0 ? h : 0 });
+        const d = await rpc("eq_disponibilidade", { e: S.emp.id, u: f.executor, p_inicio: f.inicio, p_fim: f.fim, p_modo: f.modo === "semanal" ? "semanal" : "total", p_valor: h > 0 ? h : 0 });
         if (seq !== dispSeq) return;
         const p = (S.dados.pessoas || []).find((x) => x.user_id === f.executor);
         S.disp = { ...d, nome_executor: p ? p.nome : "" };
@@ -1499,9 +1557,31 @@
       atualizarDisp();
     }, 250);
   }
+  function periodoRapido(n) {
+    const base = diaUtil(hojeIso());
+    if (n === 1) {
+      const i = somaDias(segundaIso(base), 7);
+      return [i, somaDias(i, 4)];
+    }
+    const semanas = n === 0 ? 1 : n;
+    return [base, somaDias(segundaIso(base), 7 * (semanas - 1) + 4)];
+  }
+  function erroPeriodo(v) {
+    const h = numero(v.horas), semanal = v.modo === "semanal";
+    if (!v.inicio || !v.fim) return "Informe o início e o fim do período.";
+    if (v.fim < v.inicio) return "O fim do período precisa ser depois do início.";
+    if (!(h > 0 && h * 2 === Math.floor(h * 2) && h <= (semanal ? 80 : 2e3))) return semanal ? "Informe as horas por semana em passos de meia hora (de 0,5 a 80)." : "Informe o total de horas em passos de meia hora.";
+    return null;
+  }
+  function ajustarTextoModo(form, modo) {
+    const inp = form.querySelector('[name="horas"]'), dica = form.querySelector(".horas-modo small");
+    if (inp) inp.placeholder = modo === "semanal" ? "Ex.: 8" : "Ex.: 6 ou 2,5";
+    if (dica) dica.textContent = modo === "semanal" ? "Cada semana do período recebe essas horas; semanas incompletas recebem a parte dos dias úteis." : "O total se reparte pelos dias úteis (segunda a sexta) do período.";
+  }
   function atualizarDisp() {
     const box = app.querySelector(".gaveta .disp");
     if (S.gaveta !== "nova-sol" || !box) return;
+    if (!S.f.executor || !S.f.inicio || !S.f.fim) S.disp = null;
     box.innerHTML = dispHtml(S);
     aplicarMedidas(box);
   }
@@ -1846,13 +1926,22 @@
     if (tipo === "solicitar") {
       Object.assign(S.f, v);
       const h = numero(v.horas);
-      const p = !v.executor ? "Escolha quem vai fazer." : !v.projeto ? "Escolha o projeto." : !(h > 0 && h <= 80 && h * 2 === Math.floor(h * 2)) ? "Informe as horas em passos de meia hora (de 0,5 a 80)." : (v.descricao || "").trim().length < 3 ? "Descreva o que precisa ser feito." : null;
+      const p = !v.executor ? "Escolha quem vai fazer." : !v.projeto ? "Escolha o projeto." : erroPeriodo(v) || ((v.descricao || "").trim().length < 3 ? "Descreva o que precisa ser feito." : null);
       if (p) {
         S.msg = { tipo: "erro", texto: p };
         return render();
       }
       return passo(async () => {
-        const id = await rpc("eq_solicitar", { e: S.emp.id, p_executor: v.executor, p_projeto: v.projeto, p_semana: v.semana, p_horas: h, p_descricao: v.descricao.trim() });
+        const id = await rpc("eq_solicitar", {
+          e: S.emp.id,
+          p_executor: v.executor,
+          p_projeto: v.projeto,
+          p_inicio: v.inicio,
+          p_fim: v.fim,
+          p_modo: v.modo === "semanal" ? "semanal" : "total",
+          p_valor: h,
+          p_descricao: v.descricao.trim()
+        });
         S.f = {};
         S.disp = null;
         toast("Pedido enviado.");
@@ -1893,20 +1982,20 @@
       });
     }
     if (tipo === "contrapropor") {
-      const h = numero(v.horas);
-      if (!(h > 0 && h <= 80 && h * 2 === Math.floor(h * 2))) {
-        S.msg = { tipo: "erro", texto: "Informe as horas em passos de meia hora (de 0,5 a 80)." };
+      const h = numero(v.horas), p = erroPeriodo(v);
+      if (p) {
+        S.msg = { tipo: "erro", texto: p };
         return render();
       }
       return passo(async () => {
-        await rpc("eq_contrapropor", { p_id: S.detalhe.id, p_semana: v.semana, p_horas: h, p_mensagem: (v.mensagem || "").trim() });
+        await rpc("eq_contrapropor", { p_id: S.detalhe.id, p_inicio: v.inicio, p_fim: v.fim, p_modo: v.modo === "semanal" ? "semanal" : "total", p_valor: h, p_mensagem: (v.mensagem || "").trim() });
         await depoisDeAgir("Contraproposta enviada.");
       });
     }
     if (tipo === "horas-reais") {
       const h = numero(v.horas);
-      if (!(h >= 0 && h <= 80 && h * 2 === Math.floor(h * 2))) {
-        S.msg = { tipo: "erro", texto: "Informe as horas em passos de meia hora (de 0 a 80)." };
+      if (!(h >= 0 && h <= 2e3 && h * 2 === Math.floor(h * 2))) {
+        S.msg = { tipo: "erro", texto: "Informe as horas em passos de meia hora." };
         return render();
       }
       return passo(async () => {
@@ -2050,21 +2139,35 @@
       return carregarRota();
     }
     if (a === "nova-sol") {
+      let [i, f] = periodoRapido(0);
+      if (S.rota === "semana" && S.semana > semanaAtual()) {
+        i = S.semana;
+        f = somaDias(S.semana, 4);
+      }
       S.gaveta = "nova-sol";
-      S.f = { semana: S.rota === "semana" ? S.semana : semanaAtual() };
+      S.f = { inicio: i, fim: f, modo: "total" };
       S.disp = null;
       limparMsg();
       render();
       await garantirListas();
       return render();
     }
-    if (a === "usar-semana") {
-      S.f.semana = el.dataset.v;
-      const sel = app.querySelector('#formSol [name="semana"]');
-      if (sel) sel.value = el.dataset.v;
-      S.disp = null;
-      atualizarDisp();
-      return pedirDisp();
+    if (a === "periodo-rapido" || a === "usar-periodo") {
+      const [i, f] = a === "usar-periodo" ? [el.dataset.i, el.dataset.f] : periodoRapido(Number(el.dataset.v));
+      const form = el.closest(".gaveta").querySelector("form#formSol, form[data-form=contrapropor]");
+      if (!form) return;
+      form.querySelector('[name="inicio"]').value = i;
+      const fi = form.querySelector('[name="fim"]');
+      fi.value = f;
+      fi.min = i;
+      if (form.id === "formSol") {
+        S.f.inicio = i;
+        S.f.fim = f;
+        S.disp = null;
+        atualizarDisp();
+        pedirDisp();
+      } else S.fcp = Object.fromEntries(new FormData(form));
+      return;
     }
     if (a === "nova-ausencia") {
       S.gaveta = "ausencia";
@@ -2087,6 +2190,7 @@
     if (a === "abrir-sol") return abrirSolicitacao(el.dataset.id);
     if (a === "acao-det") {
       S.acaoDet = el.dataset.v || null;
+      S.fcp = null;
       limparMsg();
       return render();
     }
@@ -2274,14 +2378,28 @@
       render();
       carregarRota();
     }
+    if (t.name === "inicio" && t.type === "date" && t.form) {
+      const fi = t.form.querySelector('[name="fim"]');
+      if (fi) {
+        fi.min = t.value;
+        if (t.value && (!fi.value || fi.value < t.value)) {
+          const sex = somaDias(segundaIso(t.value), 4);
+          fi.value = sex >= t.value ? sex : somaDias(sex, 7);
+          if (t.form.id === "formSol") S.f.fim = fi.value;
+        }
+      }
+    }
+    if (t.name === "modo" && t.type === "radio" && t.form) ajustarTextoModo(t.form, t.value);
+    guardarContraproposta(t);
     if (t.closest && t.closest("#formSol")) {
+      if (t.type === "radio" && !t.checked) return;
       const mudou = S.f[t.name] !== t.value;
       S.f[t.name] = t.value;
-      if (t.tagName === "SELECT" && t.dataset.disp && mudou) {
+      if (t.dataset.disp && (t.tagName === "SELECT" || t.type === "date" || t.type === "radio") && mudou) {
         S.disp = null;
         atualizarDisp();
         pedirDisp();
-      }
+      } else if (t.dataset.disp && t.type === "date") pedirDisp();
     }
   });
   app.addEventListener("input", (ev) => {
@@ -2299,12 +2417,19 @@
         carregarRota();
       }, 350);
     }
-    if (i.tagName !== "SELECT" && i.closest && i.closest("#formSol")) {
+    guardarContraproposta(i);
+    if (i.tagName !== "SELECT" && i.type !== "radio" && i.closest && i.closest("#formSol")) {
       S.f[i.name] = i.value;
-      if (i.name === "horas") pedirDisp();
+      if (i.name === "horas" || i.type === "date") pedirDisp();
     }
   });
   var buscaT = null;
+  function guardarContraproposta(t) {
+    const form = t.closest && t.closest("form[data-form=contrapropor]");
+    if (!form || !t.name || t.type === "radio" && !t.checked) return;
+    if (!S.fcp) S.fcp = Object.fromEntries(new FormData(form));
+    S.fcp[t.name] = t.value;
+  }
   document.addEventListener("click", (ev) => {
     if (S.avisosAbertos && !ev.target.closest(".sino-caixa")) {
       S.avisosAbertos = false;

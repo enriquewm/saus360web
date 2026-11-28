@@ -340,3 +340,37 @@ textarea.entrada{resize:vertical;min-height:64px;line-height:1.45}
   .cabeca .acoes .btn{flex:1}
   .semana-nav b{min-width:0}
 }
+
+/* ---------- Pedido por período ---------- */
+fieldset.periodo{border:0;padding:0;margin:0 0 14px;min-width:0}
+fieldset.periodo legend{font-weight:600;font-size:13px;padding:0;margin-bottom:6px}
+fieldset.periodo .duas .campo{margin-bottom:6px}
+fieldset.periodo .duas .campo>span{font-weight:400;color:var(--tinta-2)}
+.atalhos{display:flex;flex-wrap:wrap;gap:2px 8px;margin-left:-6px}
+.atalhos .btn.texto{font-size:13px;min-height:28px}
+.horas-modo>label{font-weight:600;font-size:13px}
+.horas-modo .linha-campo{align-items:stretch}
+.horas-modo .entrada{max-width:160px}
+.segmento{display:inline-flex;border:1px solid var(--linha);border-radius:var(--r-p);overflow:hidden;background:var(--superficie)}
+.segmento label{position:relative;display:flex}
+.segmento input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.segmento span{display:flex;align-items:center;padding:0 14px;font-size:13.5px;color:var(--tinta-2);border-right:1px solid var(--linha);white-space:nowrap}
+.segmento label:last-child span{border-right:0}
+.segmento input:checked+span{background:var(--aco);color:var(--aco-tinta);font-weight:600}
+.segmento input:focus-visible+span{outline:2px solid var(--aco);outline-offset:-3px}
+.disp-cab{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.disp-cab span{font-size:13px;color:var(--tinta-2)}
+.semanas-carga{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.semanas-carga li{display:grid;grid-template-columns:64px minmax(80px,1fr) auto;gap:12px;align-items:center;font-size:13px}
+.semanas-carga .cel-barra{margin-top:0;height:10px}
+.semanas-carga .cel-barra em{right:auto}
+.semanas-carga .sc-sem{color:var(--tinta-2)}
+.semanas-carga .sc-txt{color:var(--tinta-2);white-space:nowrap}
+.semanas-carga .sc-txt b{color:var(--tinta)}
+.semanas-carga li.nao-cabe .sc-txt,.semanas-carga li.nao-cabe .sc-sem{color:var(--excesso)}
+.semanas-carga li.nao-cabe .cel-barra{box-shadow:0 0 0 1px var(--excesso)}
+@media (max-width:520px){
+  .semanas-carga li{grid-template-columns:52px 1fr;gap:4px 10px}
+  .semanas-carga .sc-txt{grid-column:2;white-space:normal}
+  .horas-modo .linha-campo{flex-wrap:wrap}
+}
