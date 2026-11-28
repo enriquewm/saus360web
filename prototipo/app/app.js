@@ -96,6 +96,7 @@
       throw e;
     }
   }
+  var tokenAtual = () => tokenValido();
   var forcarRenovacao = async () => {
     if (sessao) {
       sessao.expires_at = 0;
@@ -104,7 +105,6 @@
   };
   var comVolta = (caminho) => caminho + (caminho.includes("?") ? "&" : "?") + "redirect_to=" + encodeURIComponent(SITE);
   var rpc = (fn, args) => req("/rest/v1/rpc/" + fn, { corpo: args || {} });
-  var ler_ = (tabela, filtro) => req("/rest/v1/" + tabela + "?" + filtro, { metodo: "GET" });
   var funcao = (nome, corpo) => req("/functions/v1/" + nome, { corpo });
   var auth = {
     entrar: async (email, senha) => {
@@ -204,6 +204,17 @@
     const o = { day: "numeric", month: "short" };
     return seg.toLocaleDateString(lang(), o) + " – " + fim.toLocaleDateString(lang(), o);
   }
+  var isoData = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  var dataIso = (iso) => /* @__PURE__ */ new Date(String(iso).slice(0, 10) + "T12:00:00");
+  var semanaAtual = () => isoData(segundaDe());
+  var somaSemanas = (iso, n) => {
+    const d = dataIso(iso);
+    d.setDate(d.getDate() + 7 * n);
+    return isoData(d);
+  };
+  var rotuloSemanaIso = (iso) => rotuloSemana(dataIso(iso));
+  var diaMes = (iso) => dataIso(iso).toLocaleDateString(lang(), { day: "numeric", month: "short" });
+  var primeiroNome = (n) => String(n || "").trim().split(/\s+/)[0] || "";
   function regrasSenha(s) {
     s = s || "";
     return { tamanho: s.length >= 10, letra: /[A-Za-zÀ-ÿ]/.test(s), numero: /\d/.test(s) };
@@ -313,11 +324,304 @@
 </svg>`;
   }
 
+  // src/telas2.js
+  var msgHtml = (S2) => S2.msg ? `<div class="msg ${esc(S2.msg.tipo)}" role="${S2.msg.tipo === "erro" ? "alert" : "status"}">${esc(S2.msg.texto)}</div>` : "";
+  var carregando = `<p class="mudo">Carregando…</p>`;
+  var PRIORIDADES = { alta: "Alta", media: "Média", baixa: "Baixa" };
+  var SITUACOES = { ativo: "Ativo", pausado: "Pausado", concluido: "Concluído" };
+  var TIPOS_AUS = { ferias: "Férias", saude: "Saúde", capacitacao: "Capacitação", outro: "Outro" };
+  function pilulaEstado(s) {
+    if (s.estado === "pendente") return `<span class="pilula aviso">Aguardando ${esc(primeiroNome(s.decisor) || "decisão")}</span>`;
+    if (s.estado === "contraproposta") return `<span class="pilula info">Contraproposta</span>`;
+    if (s.estado === "aprovada") return s.horas_reais != null ? `<span class="pilula ok">Concluída</span>` : `<span class="pilula ok">Aprovada</span>`;
+    if (s.estado === "rejeitada") return `<span class="pilula erro">Recusada</span>`;
+    return `<span class="pilula">Cancelada</span>`;
+  }
+  var pilulaPrioridade = (p) => `<span class="pilula ${p === "alta" ? "erro" : p === "media" ? "aviso" : ""}">${esc(PRIORIDADES[p] || p)}</span>`;
+  function semanaNav(S2, rota) {
+    const s = S2.semana, atual = semanaAtual();
+    return `<div class="semana-nav" role="group" aria-label="Semana">
+    <button class="icobtn" data-a="semana" data-v="${esc(somaSemanas(s, -1))}" aria-label="Semana anterior">${ico("seta")}</button>
+    <b class="num">${esc(rotuloSemanaIso(s))}</b>
+    <button class="icobtn gira" data-a="semana" data-v="${esc(somaSemanas(s, 1))}" aria-label="Próxima semana">${ico("seta")}</button>
+    ${s !== atual ? `<button class="btn texto" data-a="semana" data-v="${esc(atual)}">Esta semana</button>` : ""}
+  </div>`;
+  }
+  function linhaPedido(s, quem) {
+    return `<li class="pedido clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0">
+    <div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}<span class="mudo pequeno">${quem === "executor" ? "Pedido por " + esc(s.solicitante) : "Para " + esc(s.executor)}</span></div>
+    <span class="num">${horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo pequeno">(real ${horas(s.horas_reais)})</span>` : ""}</span>${pilulaEstado(s)}</li>`;
+  }
+  function telaSemana(S2) {
+    const d = S2.dados.semana;
+    const cab = `<div class="cabeca"><div><h1>Minha semana</h1>${semanaNav(S2)}</div>
+    <div class="acoes"><button class="btn" data-a="nova-ausencia">Registrar ausência</button><button class="btn prim" data-a="nova-sol">${ico("mais")}Pedir horas</button></div></div>${msgHtml(S2)}`;
+    if (!d) return cab + carregando;
+    const c = d.carga, livre = Number(c.livre);
+    return cab + `<div class="semana-grade">
+    <div class="painel"><div class="painel-corpo">${regua({ titulo: "Sua capacidade nesta semana", capacidade: c.capacidade, rotina: c.rotina, ausencias: c.ausencias, aprovadas: c.aprovadas, pendentes: c.pendentes })}</div>
+      <dl class="numeros">
+        <div><dt>Capacidade semanal</dt><dd class="num">${horas(c.capacidade)}</dd></div>
+        <div><dt>Comprometido</dt><dd class="num">${horas(Number(c.rotina) + Number(c.ausencias) + Number(c.aprovadas))}</dd></div>
+        <div><dt>${livre >= 0 ? "Livre" : "Acima da capacidade"}</dt><dd class="num${livre < 0 ? " excesso" : ""}">${horas(Math.abs(livre))}</dd></div>
+        <div><dt>Pendentes (não descontam)</dt><dd class="num">${horas(c.pendentes)}</dd></div>
+      </dl>
+    </div>
+    <div class="painel"><div class="painel-cab"><h3>Quem decide seus pedidos</h3></div>
+      <ul class="lista-simples">
+        <li><span class="mudo">Chefe direto</span><b>${esc(d.chefe || "Nenhum")}</b></li>
+        <li><span class="mudo">Você aprova sozinho até</span><b class="num">${horas(d.limite)}</b></li>
+      </ul>
+      <div class="painel-corpo pequeno mudo">Pedidos de até ${horas(d.limite)} que cabem na sua semana, você mesmo aprova. Acima disso, ${d.chefe ? "decide " + esc(d.chefe) : "você decide, porque não tem chefe direto cadastrado"}.</div>
+    </div>
+  </div>
+  <div class="painel"><div class="painel-cab"><h3>Pedidos para você</h3><span class="mudo pequeno">${d.para_mim.length}</span></div>
+    ${d.para_mim.length ? `<ul class="lista-pedidos">${d.para_mim.map((s) => linhaPedido(s, "executor")).join("")}</ul>` : `<div class="vazio"><p>Ninguém pediu horas suas nesta semana.</p></div>`}</div>
+  <div class="painel"><div class="painel-cab"><h3>Seus pedidos</h3><span class="mudo pequeno">${d.meus_pedidos.length}</span></div>
+    ${d.meus_pedidos.length ? `<ul class="lista-pedidos">${d.meus_pedidos.map((s) => linhaPedido(s, "solicitante")).join("")}</ul>` : `<div class="vazio"><p>Você não pediu horas para esta semana.</p><button class="btn" data-a="nova-sol">Pedir horas</button></div>`}</div>
+  <div class="painel"><div class="painel-cab"><h3>Suas ausências</h3></div>
+    ${d.ausencias.length ? `<ul class="lista-simples">${d.ausencias.map((a) => `<li><span>${esc(TIPOS_AUS[a.tipo] || a.tipo)}${a.obs ? ` <span class="mudo pequeno">${esc(a.obs)}</span>` : ""}</span><span class="acoes"><b class="num">${horas(a.horas)}</b><button class="btn texto" data-a="remover-ausencia" data-id="${esc(a.id)}">Remover</button></span></li>`).join("")}</ul>` : `<div class="vazio"><p>Nenhuma ausência registrada nesta semana.</p></div>`}</div>`;
+  }
+  var GRUPOS = [
+    { id: "pendente", t: "Aguardando decisão", f: (s) => s.estado === "pendente", cor: "aviso" },
+    { id: "contraproposta", t: "Em negociação", f: (s) => s.estado === "contraproposta", cor: "info" },
+    { id: "aprovada", t: "Aprovadas", f: (s) => s.estado === "aprovada", cor: "ok" },
+    { id: "fechada", t: "Recusadas e canceladas", f: (s) => s.estado === "rejeitada" || s.estado === "cancelada", cor: "neutro" }
+  ];
+  function opcoesSemanas(sel, incluiTodas, desde, n) {
+    const out = incluiTodas ? [`<option value="">Todas as semanas</option>`] : [];
+    for (let i = 0; i < n; i++) {
+      const w = somaSemanas(desde, i);
+      out.push(`<option value="${w}" ${w === sel ? "selected" : ""}>${esc(rotuloSemanaIso(w))}</option>`);
+    }
+    return out.join("");
+  }
+  function telaSolicitacoes(S2) {
+    const d = S2.dados.quadro, f = S2.filtros;
+    const cab = `<div class="cabeca"><div><h1>Solicitações</h1><p>Pedidos de horas em que você está envolvido${S2.emp.papel === "admin" ? " (como admin, você vê todos)" : ""}.</p></div><button class="btn prim" data-a="nova-sol">${ico("mais")}Nova solicitação</button></div>${msgHtml(S2)}`;
+    if (!d) return cab + carregando;
+    const filtros = `<form class="filtros" data-form="filtros" role="search">
+    <label class="sr" for="fBusca">Buscar</label><input id="fBusca" class="entrada" name="busca" placeholder="Buscar por descrição ou projeto" value="${esc(f.busca || "")}">
+    <label class="sr" for="fProj">Projeto</label><select id="fProj" class="entrada" name="projeto" data-filtro="1"><option value="">Todos os projetos</option>${(S2.dados.projetos || []).map((p) => `<option value="${esc(p.id)}" ${p.id === f.projeto ? "selected" : ""}>${esc(p.codigo)} ${esc(p.nome)}</option>`).join("")}</select>
+    <label class="sr" for="fPessoa">Pessoa</label><select id="fPessoa" class="entrada" name="pessoa" data-filtro="1"><option value="">Todas as pessoas</option>${(S2.dados.pessoas || []).map((p) => `<option value="${esc(p.user_id)}" ${p.user_id === f.pessoa ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>
+    <label class="sr" for="fSemana">Semana</label><select id="fSemana" class="entrada" name="semana" data-filtro="1">${opcoesSemanas(f.semana, true, somaSemanas(semanaAtual(), -8), 21)}</select>
+  </form>`;
+    if (!d.length) return cab + filtros + `<div class="painel"><div class="vazio"><h3>Nenhuma solicitação ${f.busca || f.projeto || f.pessoa || f.semana ? "com esses filtros" : "ainda"}</h3><p>Peça horas a alguém da equipe e acompanhe a negociação aqui.</p><button class="btn prim" data-a="nova-sol">Nova solicitação</button></div></div>`;
+    return cab + filtros + GRUPOS.map((g) => {
+      const itens = d.filter(g.f);
+      if (!itens.length) return "";
+      const fechado = S2.gruposFechados[g.id];
+      return `<section class="grupo grupo-${g.cor}">
+      <button class="grupo-cab" data-a="grupo" data-v="${g.id}" aria-expanded="${!fechado}"><span class="seta-g${fechado ? "" : " aberta"}">${ico("seta")}</span><b>${esc(g.t)}</b><span class="mudo num">${itens.length}</span><span class="mudo num grupo-soma">${horas(itens.reduce((a, s) => a + Number(s.horas), 0))}</span></button>
+      ${fechado ? "" : `<div class="rolar"><table class="tabela empilha quadro"><thead><tr><th>Pedido</th><th>Projeto</th><th>Quem pede</th><th>Quem faz</th><th>Semana</th><th class="dir">Horas</th><th>Status</th></tr></thead><tbody>
+      ${itens.map((s) => `<tr class="clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0">
+        <td class="pessoa"><b>${esc(s.descricao)}</b></td><td data-rot="Projeto"><span class="cod">${esc(s.projeto_codigo)}</span></td>
+        <td data-rot="Pede">${esc(s.solicitante)}</td><td data-rot="Faz">${esc(s.executor)}</td>
+        <td data-rot="Semana" class="num">${esc(diaMes(s.semana))}</td><td data-rot="Horas" class="num dir">${horas(s.horas)}${s.horas_reais != null ? `<span class="mudo pequeno"> / ${horas(s.horas_reais)}</span>` : ""}</td>
+        <td>${pilulaEstado(s)}</td></tr>`).join("")}
+      </tbody></table></div>`}</section>`;
+    }).join("");
+  }
+  function gavetaNovaSol(S2, gaveta2) {
+    const f = S2.f, pessoas = (S2.dados.pessoas || []).filter((p) => p.user_id !== S2.ctx.user_id), projetos = (S2.dados.projetos || []).filter((p) => p.status === "ativo");
+    if (!projetos.length) return gaveta2("Nova solicitação", `<div class="msg aviso">Ainda não há projetos ativos. ${S2.emp.papel === "admin" ? "Cadastre um em Projetos." : "Peça ao administrador para cadastrar um."}</div>`, `<button class="btn" data-a="fechar">Fechar</button>`);
+    if (!pessoas.length) return gaveta2("Nova solicitação", `<div class="msg aviso">Você ainda é a única pessoa da empresa. ${S2.emp.papel === "admin" ? "Convide a equipe em Admin." : ""}</div>`, `<button class="btn" data-a="fechar">Fechar</button>`);
+    return gaveta2(
+      "Nova solicitação",
+      `${msgHtml(S2)}<form data-form="solicitar" id="formSol" novalidate>
+    <label class="campo"><span>Quem vai fazer</span><select class="entrada" name="executor" data-disp="1"><option value="">Escolha a pessoa</option>${pessoas.map((p) => `<option value="${esc(p.user_id)}" ${p.user_id === f.executor ? "selected" : ""}>${esc(p.nome)}${p.cargo ? " — " + esc(p.cargo) : ""}</option>`).join("")}</select></label>
+    <label class="campo"><span>Projeto</span><select class="entrada" name="projeto"><option value="">Escolha o projeto</option>${projetos.map((p) => `<option value="${esc(p.id)}" ${p.id === f.projeto ? "selected" : ""}>${esc(p.codigo)} ${esc(p.nome)}</option>`).join("")}</select></label>
+    <div class="duas">
+      <label class="campo"><span>Semana</span><select class="entrada" name="semana" data-disp="1">${opcoesSemanas(f.semana || semanaAtual(), false, semanaAtual(), 16)}</select></label>
+      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" placeholder="Ex.: 6 ou 2,5" value="${esc(f.horas || "")}" data-disp="1"></label>
+    </div>
+    <label class="campo"><span>O que precisa ser feito</span><textarea class="entrada" name="descricao" rows="3" maxlength="500">${esc(f.descricao || "")}</textarea></label>
+  </form>
+  <div class="disp" aria-live="polite">${dispHtml(S2)}</div>`,
+      `<button class="btn" data-a="fechar">Cancelar</button><button class="btn prim" type="submit" form="formSol" ${S2.ocupado ? "disabled" : ""}>${S2.ocupado ? "Enviando…" : "Enviar pedido"}</button>`,
+      "larga"
+    );
+  }
+  function dispHtml(S2) {
+    return !S2.f.executor ? `<p class="mudo pequeno">Escolha a pessoa para ver a disponibilidade dela.</p>` : !S2.disp ? carregando : blocoDisp(S2, S2.disp);
+  }
+  function blocoDisp(S2, d) {
+    const h = Number(String(S2.f.horas || "").replace(",", ".")) || 0, livre = Number(d.livre), nome = esc(primeiroNome(d.nome_executor));
+    const quem = !h ? "" : d.decide_executor ? `<p class="disp-quem ok">${nome} decide sozinho: ${horas(h)} está dentro do limite de ${horas(d.limite)} e cabe na semana.</p>` : `<p class="disp-quem">Quem decide: <b>${esc(d.decisor)}</b>, porque ${h > Number(d.limite) ? `passa do limite de ${horas(d.limite)}` : "não cabe na semana"}.</p>`;
+    return `${regua({ titulo: "Semana de " + d.nome_executor, capacidade: d.capacidade, rotina: d.rotina, ausencias: d.ausencias, aprovadas: d.aprovadas, pendentes: Number(d.pendentes) + h })}
+    ${h ? `<p class="pequeno mudo">A parte riscada inclui este pedido (${horas(h)}). Pendentes não descontam até serem aprovados.</p>` : ""}
+    ${quem}
+    ${h && livre < h ? `<div class="msg aviso">Não cabe: ${nome} tem ${horas(Math.max(0, livre))} livres nesta semana.${d.proxima_semana ? ` A próxima semana com espaço é ${esc(rotuloSemanaIso(d.proxima_semana))} (${horas(d.proxima_livre)} livres).` : " Nas próximas 12 semanas também não há espaço."}</div>
+      ${d.proxima_semana ? `<button class="btn" data-a="usar-semana" data-v="${esc(d.proxima_semana)}">Usar a semana de ${esc(diaMes(d.proxima_semana))}</button>` : ""}` : ""}`;
+  }
+  function gavetaAusencia(S2, gaveta2) {
+    const f = S2.f;
+    return gaveta2("Registrar ausência", `${msgHtml(S2)}<form data-form="ausencia" id="formAus" novalidate>
+    <div class="duas">
+      <label class="campo"><span>Semana</span><select class="entrada" name="semana">${opcoesSemanas(f.semana || S2.semana, false, somaSemanas(semanaAtual(), -4), 20)}</select></label>
+      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" placeholder="Ex.: 8" value="${esc(f.horas || "")}"></label>
+    </div>
+    <label class="campo"><span>Tipo</span><select class="entrada" name="tipo">${Object.keys(TIPOS_AUS).map((k) => `<option value="${k}" ${k === f.tipo ? "selected" : ""}>${esc(TIPOS_AUS[k])}</option>`).join("")}</select></label>
+    <label class="campo"><span>Observação (opcional)</span><input class="entrada" name="obs" maxlength="200" value="${esc(f.obs || "")}"></label>
+    <p class="pequeno mudo">A ausência desconta da sua capacidade nessa semana. Quem for pedir horas suas já vê o espaço certo.</p>
+  </form>`, `<button class="btn" data-a="fechar">Cancelar</button><button class="btn prim" type="submit" form="formAus" ${S2.ocupado ? "disabled" : ""}>Registrar</button>`);
+  }
+  function gavetaSol(S2, gaveta2) {
+    const s = S2.detalhe;
+    if (!s) return gaveta2("Solicitação", carregando, `<button class="btn" data-a="fechar">Fechar</button>`, "larga");
+    const p = s.pode || {}, c = s.carga, ultimaCp = (s.contrapropostas || []).filter((x) => x.resposta === "pendente").slice(-1)[0];
+    const acao2 = S2.acaoDet;
+    let decisao = "";
+    if (p.responder && ultimaCp) {
+      decisao = `<div class="decisao"><h3>${esc(ultimaCp.autor)} propôs outra coisa</h3>
+      <p><b class="num">${horas(ultimaCp.horas)}</b> na semana de <b>${esc(rotuloSemanaIso(ultimaCp.semana))}</b>, em vez de ${horas(s.horas)} na semana de ${esc(rotuloSemanaIso(s.semana))}.</p>
+      ${ultimaCp.mensagem ? `<blockquote>${esc(ultimaCp.mensagem)}</blockquote>` : ""}
+      <p class="pequeno mudo">${ultimaCp.autor_papel === "chefe" ? "Vem do chefe direto: se você aceitar, o pedido fica aprovado." : "Vem de quem vai fazer: se você aceitar e couber no limite dessa pessoa, fica aprovado; senão vai para o chefe direto."}</p>
+      <div class="acoes"><button class="btn prim" data-a="cp-aceitar">Aceitar</button><button class="btn" data-a="cp-recusar">Manter o pedido original</button></div></div>`;
+    } else if (acao2 === "recusar") {
+      decisao = `<form class="decisao" data-form="recusar" novalidate><h3>Recusar</h3>
+      <label class="campo"><span>Motivo (obrigatório)</span><textarea class="entrada" name="motivo" rows="2" maxlength="500" autofocus></textarea></label>
+      <div class="acoes"><button class="btn perigo">Recusar pedido</button><button type="button" class="btn texto" data-a="acao-det" data-v="">Voltar</button></div></form>`;
+    } else if (acao2 === "contrapropor") {
+      decisao = `<form class="decisao" data-form="contrapropor" novalidate><h3>Contrapropor</h3>
+      <div class="duas"><label class="campo"><span>Semana</span><select class="entrada" name="semana">${opcoesSemanas(s.semana >= semanaAtual() ? s.semana : semanaAtual(), false, semanaAtual(), 16)}</select></label>
+      <label class="campo"><span>Horas</span><input class="entrada" name="horas" inputmode="decimal" value="${esc(String(s.horas).replace(".", ","))}"></label></div>
+      <label class="campo"><span>Mensagem</span><textarea class="entrada" name="mensagem" rows="2" maxlength="500" placeholder="Ex.: Essa semana estou cheio; na próxima consigo."></textarea></label>
+      <div class="acoes"><button class="btn prim">Enviar contraproposta</button><button type="button" class="btn texto" data-a="acao-det" data-v="">Voltar</button></div></form>`;
+    } else if (p.aprovar || p.recusar || p.contrapropor) {
+      decisao = `<div class="decisao">
+      ${p.aprovar ? `<form data-form="aprovar" novalidate>${p.precisa_justificativa ? `<div class="msg aviso">Aprovar passa da capacidade de ${esc(s.executor)} nesta semana (${horas(Math.max(0, p.livre))} livres). Precisa de uma justificativa.</div>
+        <label class="campo"><span>Justificativa (obrigatória)</span><textarea class="entrada" name="justificativa" rows="2" maxlength="500"></textarea></label>` : ""}
+        <div class="acoes"><button class="btn prim">Aprovar ${horas(s.horas)}</button>${p.contrapropor ? `<button type="button" class="btn" data-a="acao-det" data-v="contrapropor">Contrapropor</button>` : ""}${p.recusar ? `<button type="button" class="btn perigo" data-a="acao-det" data-v="recusar">Recusar</button>` : ""}</div></form>` : `${s.decisor_id && s.decisor_id !== S2.ctx.user_id ? `<p class="pequeno mudo">Quem aprova é ${esc(s.decisor)}: ${horas(s.horas)} passa do seu limite ou não cabe na sua semana. Você ainda pode contrapropor ou recusar.</p>` : ""}
+        <div class="acoes">${p.contrapropor ? `<button class="btn" data-a="acao-det" data-v="contrapropor">Contrapropor</button>` : ""}${p.recusar ? `<button class="btn perigo" data-a="acao-det" data-v="recusar">Recusar</button>` : ""}</div>`}
+    </div>`;
+    }
+    if (p.horas_reais) {
+      decisao += `<form class="decisao" data-form="horas-reais" novalidate><h3>Horas reais</h3>
+      <div class="linha-campo"><label class="campo"><span>Quantas horas você usou de fato?</span><input class="entrada" name="horas" inputmode="decimal" value="${s.horas_reais != null ? esc(String(s.horas_reais).replace(".", ",")) : ""}"></label><button class="btn prim">${s.horas_reais != null ? "Atualizar" : "Registrar"}</button></div></form>`;
+    }
+    const linhaTempo = [
+      ...(s.historico || []).map((h) => ({ em: h.em, f: fraseHistorico(h) })).filter((x) => x.f).map((x) => ({ em: x.em, html: `<span class="ev-txt">${esc(x.f)}</span>` })),
+      ...(s.contrapropostas || []).map((x) => ({ em: x.criado_em, html: `<span class="ev-txt"><b>${esc(x.autor)}</b> contrapropôs ${horas(x.horas)} na semana de ${esc(diaMes(x.semana))}${x.mensagem ? `: “${esc(x.mensagem)}”` : ""} <span class="pilula ${x.resposta === "aceita" ? "ok" : x.resposta === "recusada" ? "erro" : "info"}">${esc({ pendente: "Esperando resposta", aceita: "Aceita", recusada: "Não aceita" }[x.resposta])}</span></span>` })),
+      ...(s.comentarios || []).map((x) => ({ em: x.criado_em, html: `<div class="balao${x.meu ? " meu" : ""}"><b>${esc(x.autor)}</b><p>${esc(x.texto)}</p></div>`, comentario: true }))
+    ].sort((a, b) => String(a.em).localeCompare(String(b.em)));
+    return gaveta2(
+      s.projeto_codigo + " · " + s.descricao,
+      `${msgHtml(S2)}
+    <div class="det-topo">${pilulaEstado(s)}<span class="mudo pequeno">Criada ${esc(haQuanto(s.criado_em))}</span></div>
+    <dl class="det-dados">
+      <div><dt>Quem pede</dt><dd>${esc(s.solicitante)}</dd></div><div><dt>Quem faz</dt><dd>${esc(s.executor)}</dd></div>
+      <div><dt>Semana</dt><dd>${esc(rotuloSemanaIso(s.semana))}</dd></div><div><dt>Horas</dt><dd class="num">${horas(s.horas)}${s.horas_reais != null ? ` <span class="mudo">(real ${horas(s.horas_reais)})</span>` : ""}</dd></div>
+      <div><dt>Projeto</dt><dd>${esc(s.projeto_codigo)} ${esc(s.projeto)}</dd></div>
+      ${s.aprovado_por ? `<div><dt>${s.estado === "rejeitada" ? "Recusado por" : "Aprovado por"}</dt><dd>${esc(s.aprovado_por)}</dd></div>` : s.estado === "pendente" ? `<div><dt>Quem decide</dt><dd>${esc(s.decisor)}</dd></div>` : ""}
+    </dl>
+    ${s.justificativa ? `<p class="pequeno"><b>Justificativa:</b> ${esc(s.justificativa)}</p>` : ""}${s.motivo_rejeicao ? `<p class="pequeno"><b>Motivo da recusa:</b> ${esc(s.motivo_rejeicao)}</p>` : ""}
+    <div class="det-carga">${regua({ titulo: "Semana de " + s.executor, capacidade: c.capacidade, rotina: c.rotina, ausencias: c.ausencias, aprovadas: c.aprovadas, pendentes: c.pendentes })}</div>
+    ${decisao}
+    <h3 class="det-titulo">Negociação</h3>
+    <div class="linha-tempo">${linhaTempo.map((x) => `<div class="ev${x.comentario ? " ev-com" : ""}"><span class="ev-quando num">${esc(dataHora(x.em))}</span>${x.html}</div>`).join("")}</div>
+    <form class="comentar" data-form="comentar" novalidate><label class="sr" for="txtCom">Comentário</label><textarea id="txtCom" class="entrada" name="texto" rows="2" maxlength="1000" placeholder="Escreva para combinar os detalhes"></textarea><button class="btn">Comentar</button></form>`,
+      `${p.cancelar ? `<button class="btn perigo" data-a="cancelar-sol">Cancelar pedido</button>` : ""}<button class="btn" data-a="fechar">Fechar</button>`,
+      "larga"
+    );
+  }
+  function fraseHistorico(h) {
+    if (h.acao === "INSERT") return h.ator + " criou o pedido";
+    const de = h.estado_antes, para = h.estado_depois;
+    if (de === para) return para === "aprovada" ? h.ator + " registrou as horas reais" : h.ator + " atualizou o pedido";
+    if (para === "contraproposta") return null;
+    if (de === "contraproposta" && para === "aprovada") return h.ator + " aceitou a contraproposta e o pedido ficou aprovado";
+    if (de === "contraproposta" && para === "pendente") return h.ator + " respondeu a contraproposta; o pedido voltou a esperar decisão";
+    if (para === "aprovada") return h.ator + " aprovou";
+    if (para === "rejeitada") return h.ator + " recusou";
+    if (para === "cancelada") return h.ator + " cancelou";
+    if (para === "pendente") return "Voltou a esperar decisão";
+    return h.ator + " mudou o pedido";
+  }
+  function telaCaixa(S2) {
+    const d = S2.dados.caixa;
+    const cab = `<div class="cabeca"><div><h1>Caixa de aprovação</h1><p>O que espera uma resposta sua.</p></div></div>${msgHtml(S2)}`;
+    if (!d) return cab + carregando;
+    if (!d.length) return cab + `<div class="painel"><div class="vazio"><h3>Nada esperando você</h3><p>Quando alguém pedir horas suas, ou o pedido de alguém da sua equipe precisar da sua aprovação, aparece aqui.</p></div></div>`;
+    const blocos = [
+      ["decidir", "Para você decidir"],
+      ["responder", "Contrapropostas para responder"],
+      ["acompanhar", "Pedidos para você que estão com o chefe"]
+    ];
+    return cab + blocos.map(([k, t]) => {
+      const itens = d.filter((x) => x.motivo_caixa === k);
+      if (!itens.length) return "";
+      return `<div class="painel"><div class="painel-cab"><h3>${esc(t)}</h3><span class="mudo pequeno">${itens.length}</span></div><ul class="lista-pedidos">
+      ${itens.map((s) => `<li class="pedido clica" data-a="abrir-sol" data-id="${esc(s.id)}" tabindex="0"><div><b>${esc(s.projeto_codigo)}</b> ${esc(s.descricao)}
+        <span class="mudo pequeno">${s.solicitante_id === S2.ctx.user_id ? "Você pediu a " + esc(s.executor) : esc(s.solicitante) + (s.executor_id === S2.ctx.user_id ? " pede a você" : " pede a " + esc(s.executor))}, semana de ${esc(diaMes(s.semana))}</span></div>
+        <span class="num">${horas(s.horas)}</span>${pilulaEstado(s)}</li>`).join("")}</ul></div>`;
+    }).join("");
+  }
+  function telaProjetos(S2) {
+    const d = S2.dados.projetos, admin = S2.emp.papel === "admin";
+    const cab = `<div class="cabeca"><div><h1>Projetos</h1><p>Todo pedido de horas aponta para um projeto.${admin ? "" : " Quem cadastra é o administrador."}</p></div>${admin ? `<button class="btn prim" data-a="novo-projeto">${ico("mais")}Novo projeto</button>` : ""}</div>${msgHtml(S2)}`;
+    if (!d) return cab + carregando;
+    if (!d.length) return cab + `<div class="painel"><div class="vazio"><h3>Nenhum projeto ainda</h3><p>${admin ? "Cadastre o primeiro para a equipe começar a pedir horas." : "Peça ao administrador para cadastrar os projetos."}</p>${admin ? `<button class="btn prim" data-a="novo-projeto">Novo projeto</button>` : ""}</div></div>`;
+    return cab + `<div class="painel"><div class="rolar"><table class="tabela empilha"><thead><tr><th>Código</th><th>Projeto</th><th>Prioridade</th><th>Responsável</th><th>Situação</th><th class="dir">Aprovadas</th><th class="dir">Reais</th><th class="dir">Em aberto</th></tr></thead><tbody>
+  ${d.map((p) => `<tr ${admin ? `class="clica" data-a="editar-projeto" data-id="${esc(p.id)}" tabindex="0"` : ""}><td><span class="cod">${esc(p.codigo)}</span></td><td class="pessoa"><b>${esc(p.nome)}</b></td>
+    <td data-rot="Prioridade">${pilulaPrioridade(p.prioridade)}</td><td data-rot="Responsável">${esc(p.responsavel || "—")}</td>
+    <td data-rot="Situação">${p.status === "ativo" ? `<span class="pilula ok">Ativo</span>` : `<span class="pilula">${esc(SITUACOES[p.status])}</span>`}</td>
+    <td data-rot="Aprovadas" class="num dir">${horas(p.horas_aprovadas)}</td><td data-rot="Reais" class="num dir">${horas(p.horas_reais)}</td><td data-rot="Em aberto" class="num dir">${esc(p.pendentes)}</td></tr>`).join("")}
+  </tbody></table></div></div>`;
+  }
+  function gavetaProjeto(S2, gaveta2) {
+    const p = (S2.dados.projetos || []).find((x) => x.id === S2.editando) || { prioridade: "media", status: "ativo" }, f = S2.f;
+    const v = (k) => f[k] != null ? f[k] : p[k] || "";
+    return gaveta2(p.id ? "Editar projeto" : "Novo projeto", `${msgHtml(S2)}<form data-form="projeto" id="formProj" novalidate>
+    <input type="hidden" name="id" value="${esc(p.id || "")}">
+    <div class="duas"><label class="campo"><span>Código</span><input class="entrada" name="codigo" maxlength="20" placeholder="Ex.: ERP-01" value="${esc(v("codigo"))}"></label>
+    <label class="campo"><span>Prioridade</span><select class="entrada" name="prioridade">${Object.keys(PRIORIDADES).map((k) => `<option value="${k}" ${k === v("prioridade") ? "selected" : ""}>${esc(PRIORIDADES[k])}</option>`).join("")}</select></label></div>
+    <label class="campo"><span>Nome</span><input class="entrada" name="nome" maxlength="120" value="${esc(v("nome"))}"></label>
+    <div class="duas"><label class="campo"><span>Responsável</span><select class="entrada" name="responsavel"><option value="">Ninguém</option>${(S2.dados.pessoas || []).map((x) => `<option value="${esc(x.user_id)}" ${x.user_id === v("responsavel_id") ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select></label>
+    <label class="campo"><span>Situação</span><select class="entrada" name="status">${Object.keys(SITUACOES).map((k) => `<option value="${k}" ${k === v("status") ? "selected" : ""}>${esc(SITUACOES[k])}</option>`).join("")}</select><small>Só projetos ativos recebem pedidos novos.</small></label></div>
+  </form>`, `<button class="btn" data-a="fechar">Cancelar</button><button class="btn prim" type="submit" form="formProj" ${S2.ocupado ? "disabled" : ""}>Salvar</button>`);
+  }
+  function telaEquipe(S2) {
+    const c = S2.dados.carga, pn = S2.dados.painel;
+    const cab = `<div class="cabeca"><div><h1>Equipe</h1><p>Carga de quem está abaixo de você${S2.emp.papel === "admin" ? " (como admin, toda a empresa)" : ""}.</p></div></div>${msgHtml(S2)}`;
+    if (!c || !pn) return cab + carregando;
+    const pctReal = Number(pn.planejado_com_real_4s) > 0 ? Math.round(Number(pn.real_4s) * 100 / Number(pn.planejado_com_real_4s)) : null;
+    const painel = `<dl class="painel indicadores">
+    <div><dt>Esperando você</dt><dd class="num">${esc(pn.esperando_voce)}</dd><a class="pequeno" href="#/aprovacao">Abrir a caixa</a></div>
+    <div><dt>Pedidos em aberto na equipe</dt><dd class="num">${esc(pn.pendentes_equipe)}</dd></div>
+    <div><dt>Acima de 100% (4 semanas)</dt><dd class="num${pn.acima.length ? " excesso" : ""}">${esc(pn.acima.length)}</dd><span class="pequeno mudo">${pn.acima.length === 1 ? "pessoa-semana" : "pessoas-semana"}</span></div>
+    <div><dt>Real × planejado (4 semanas)</dt><dd class="num">${pctReal == null ? "—" : pctReal + "%"}</dd><span class="pequeno mudo">${horas(pn.real_4s)} de ${horas(pn.planejado_com_real_4s)}${Number(pn.sem_real_4s) ? `; ${esc(pn.sem_real_4s)} sem horas reais` : ""}</span></div>
+  </dl>`;
+    const alerta = pn.acima.length ? `<div class="painel alerta"><div class="painel-cab"><h3>Acima da capacidade</h3></div><ul class="lista-simples">${pn.acima.map((a) => `<li><span><b>${esc(a.nome)}</b> <span class="mudo">semana de ${esc(diaMes(a.semana))}</span></span><span class="num excesso">${esc(a.pct)}% <span class="mudo pequeno">(${horas(a.usado)} de ${horas(a.capacidade)})</span></span></li>`).join("")}</ul></div>` : "";
+    const grade = `<div class="painel"><div class="painel-cab"><h3>Carga por semana</h3>
+    <div class="semana-nav"><button class="icobtn" data-a="carga-semanas" data-v="-4" aria-label="Semanas anteriores">${ico("seta")}</button><button class="btn texto" data-a="carga-semanas" data-v="0">Hoje</button><button class="icobtn gira" data-a="carga-semanas" data-v="4" aria-label="Próximas semanas">${ico("seta")}</button></div></div>
+    <div class="rolar"><table class="tabela carga"><thead><tr><th>Pessoa</th>${c.semanas.map((w) => `<th class="num${w === semanaAtual() ? " hoje" : ""}">${esc(diaMes(w))}</th>`).join("")}</tr></thead><tbody>
+    ${c.pessoas.map((p) => `<tr><td class="pessoa"><b>${esc(p.nome)}</b><span>${esc(p.cargo || "")}</span></td>${p.semanas.map((x, i) => celulaCarga(x, c.semanas[i])).join("")}</tr>`).join("")}
+    </tbody></table></div>
+    <div class="painel-corpo pequeno mudo legenda-carga"><span><i class="cel-ok"></i>Até 85%</span><span><i class="cel-cheio"></i>De 85% a 100%</span><span><i class="cel-excesso"></i>Acima de 100%</span><span><i class="seg-pendente"></i>Pendentes (não contam)</span></div></div>`;
+    return cab + painel + alerta + grade;
+  }
+  function celulaCarga(x, semana) {
+    const cap = Number(x.capacidade), usado = Number(x.rotina) + Number(x.ausencias) + Number(x.aprovadas), pend = Number(x.pendentes);
+    if (!cap) return `<td class="mudo">—</td>`;
+    const pct = Math.round(usado * 100 / cap), cls = pct > 100 ? "cel-excesso" : pct >= 85 ? "cel-cheio" : "cel-ok";
+    return `<td class="cel ${cls}" title="${esc(horas(usado))} de ${esc(horas(cap))}${pend ? ", mais " + esc(horas(pend)) + " pendentes" : ""}">
+    <span class="cel-pct num">${pct}%</span><span class="cel-barra"><i data-w="${Math.min(100, pct)}"></i>${pend ? `<em data-w="${Math.min(100, Math.round(pend * 100 / cap))}"></em>` : ""}</span></td>`;
+  }
+  function painelAvisos(S2) {
+    const d = S2.avisos;
+    if (!S2.avisosAbertos) return "";
+    return `<div class="avisos" role="dialog" aria-label="Avisos"><div class="avisos-cab"><b>Avisos</b>${d && d.nao_lidas ? `<button class="btn texto" data-a="avisos-lidos">Marcar todos como lidos</button>` : ""}</div>
+    ${!d ? carregando : !d.itens.length ? `<p class="mudo avisos-vazio">Nenhum aviso ainda.</p>` : `<ul>${d.itens.map((a) => `<li class="${a.lida ? "" : "nova"}"><button data-a="aviso" data-id="${esc(a.id)}" data-sol="${esc(a.solicitacao_id || "")}"><span>${esc(a.texto)}</span><span class="mudo pequeno">${esc(haQuanto(a.criado_em))}</span></button></li>`).join("")}</ul>`}</div>`;
+  }
+
   // src/telas.js
+  var semanaCurta = (iso) => iso ? diaMes(iso) : "";
   var MICROSOFT_ATIVO = false;
   var PAPEIS = { colaborador: "Colaborador", gestor: "Gestor", admin: "Administrador" };
   var nomePapel = (p) => PAPEIS[p] || p;
-  var marca = (sufixo) => `<span class="marca">${marcaSaus("escuro", "#1C2733")}<span>Saus360 <em>${esc(sufixo || "Equipe")}</em></span></span>`;
+  var PRODUTO = "Saus360 Equipe";
+  var marca = (sufixo) => `<span class="marca">${marcaSaus("escuro", "#1C2733")}<span>Saus360 <em>${esc(sufixo || PRODUTO.slice(8))}</em></span></span>`;
   var mensagem = (S2) => S2.msg ? `<div class="msg ${esc(S2.msg.tipo)}" role="${S2.msg.tipo === "erro" ? "alert" : "status"}">${esc(S2.msg.texto)}</div>` : "";
   var ocupado = (S2, txt, padrao) => S2.ocupado ? `${esc(txt)}…` : esc(padrao);
   function porta(S2, miolo2) {
@@ -448,10 +752,10 @@
   }
   var NAV = [
     { r: "semana", t: "Minha semana", i: "semana" },
-    { r: "solicitacoes", t: "Solicitações", i: "lista", fase: 2 },
-    { r: "aprovacao", t: "Caixa de aprovação", i: "caixa", fase: 2 },
-    { r: "equipe", t: "Equipe", i: "equipe", papel: ["gestor", "admin"], fase: 3 },
-    { r: "projetos", t: "Projetos", i: "projetos", fase: 2 },
+    { r: "solicitacoes", t: "Solicitações", i: "lista" },
+    { r: "aprovacao", t: "Caixa de aprovação", i: "caixa", conta: "caixa" },
+    { r: "equipe", t: "Equipe", i: "equipe", papel: ["gestor", "admin"] },
+    { r: "projetos", t: "Projetos", i: "projetos" },
     { r: "auditoria", t: "Auditoria", i: "auditoria", papel: ["admin"] },
     { r: "admin", t: "Admin", i: "admin", papel: ["admin"] }
   ];
@@ -466,7 +770,7 @@
   <aside class="lateral${S2.menu ? " aberta" : ""}" aria-label="Menu">
     ${marca()}
     <nav class="nav">
-      ${navVisivel(S2).map((n) => `<a href="#/${n.r}" ${raiz === n.r ? 'aria-current="page"' : ""}>${ico(n.i)}<span>${esc(n.t)}</span></a>`).join("")}
+      ${navVisivel(S2).map((n) => `<a href="#/${n.r}" ${raiz === n.r ? 'aria-current="page"' : ""}>${ico(n.i)}<span>${esc(n.t)}</span>${n.conta && S2.contaCaixa ? `<span class="conta num">${esc(S2.contaCaixa)}</span>` : ""}</a>`).join("")}
       ${S2.ctx.super ? `<p class="nav-titulo">Saus360</p><a href="#/saus360" ${raiz === "saus360" ? 'aria-current="page"' : ""}>${ico("saus")}<span>Empresas e planos</span></a>` : ""}
     </nav>
     <div class="lateral-pe"><b>${esc(emp ? emp.nome_membro : S2.ctx.email)}</b>${esc(emp ? nomePapel(emp.papel) : "")}</div>
@@ -476,6 +780,7 @@
       <button class="icobtn so-celular" data-a="menu" aria-label="Abrir menu">${ico("menu")}</button>
       <div class="empresa">${emps.length > 1 ? `<label class="sr" for="trocaEmp">Empresa</label><select id="trocaEmp" class="entrada" data-a="trocar-empresa">${emps.map((e) => `<option value="${esc(e.id)}" ${emp && e.id === emp.id ? "selected" : ""}>${esc(e.nome)}</option>`).join("")}</select>` : esc(emp ? emp.nome : "")}</div>
       <div class="topo-dir">
+        <div class="sino-caixa"><button class="icobtn sino" data-a="avisos" aria-label="Avisos${S2.avisos && S2.avisos.nao_lidas ? ": " + S2.avisos.nao_lidas + " novos" : ""}" aria-expanded="${!!S2.avisosAbertos}">${ico("sino")}${S2.avisos && S2.avisos.nao_lidas ? `<span class="bolinha num">${S2.avisos.nao_lidas > 9 ? "9+" : S2.avisos.nao_lidas}</span>` : ""}</button>${painelAvisos(S2)}</div>
         <a class="icobtn" href="#/conta" aria-label="Minha conta" title="Minha conta"><span class="avatar">${esc(iniciais)}</span></a>
         <button class="icobtn" data-a="sair" aria-label="Sair" title="Sair">${ico("sair")}</button>
       </div>
@@ -488,37 +793,6 @@
   function telaModuloOff(S2) {
     return `<div class="cabeca"><div><h1>${esc(S2.emp.nome)}</h1></div></div>
   <div class="painel"><div class="vazio"><h3>O Saus360 Equipe está desativado para esta empresa</h3><p>${S2.emp.valido_ate ? `O período ${S2.emp.plano === "teste" ? "de teste" : "contratado"} terminou em ${esc(data(S2.emp.valido_ate))}. ` : ""}Fale com a Saus360 para reativar.</p></div></div>`;
-  }
-  function telaSemana(S2) {
-    const d = S2.dados.semana;
-    if (!d) return `<p class="mudo">Carregando…</p>`;
-    const seg = segundaDe();
-    const p = d.perfil || { capacidade_semanal: 40, rotina_fixa: 0 };
-    const livre = p.capacidade_semanal - p.rotina_fixa;
-    return `<div class="cabeca"><div><h1>Minha semana</h1><p>${esc(rotuloSemana(seg))}</p></div></div>
-  <div class="semana-grade">
-    <div class="painel"><div class="painel-corpo">${regua({ titulo: "Sua capacidade nesta semana", capacidade: p.capacidade_semanal, rotina: p.rotina_fixa })}</div>
-      <dl class="numeros">
-        <div><dt>Capacidade semanal</dt><dd class="num">${horas(p.capacidade_semanal)}</dd></div>
-        <div><dt>Rotina fixa</dt><dd class="num">${horas(p.rotina_fixa)}</dd></div>
-        <div><dt>Disponível para projetos</dt><dd class="num">${horas(livre)}</dd></div>
-        <div><dt>Você aprova sozinho até</dt><dd class="num">${horas(S2.emp.limite_aprovacao)}</dd></div>
-      </dl>
-    </div>
-    <div class="painel"><div class="painel-cab"><h3>Quem decide seus pedidos</h3></div>
-      <ul class="lista-simples">
-        <li><span class="mudo">Chefe direto</span><b>${esc(d.chefe || "Nenhum")}</b></li>
-        <li><span class="mudo">Cargo</span><b>${esc(p.cargo || "—")}</b></li>
-        <li><span class="mudo">Papel</span><b>${esc(nomePapel(S2.emp.papel))}</b></li>
-      </ul>
-      <div class="painel-corpo pequeno mudo">Pedidos de até ${horas(S2.emp.limite_aprovacao)} que cabem na sua semana, você mesmo aprova. Acima disso, ${d.chefe ? "vão para " + esc(d.chefe) : "você decide, porque não tem chefe direto cadastrado"}.</div>
-    </div>
-  </div>
-  <div class="painel"><div class="vazio"><h3>Nenhuma solicitação nesta semana</h3><p>Solicitações, ausências e horas reais chegam na fase 2 do piloto.</p></div></div>`;
-  }
-  function telaFase(S2, titulo, texto, fase) {
-    return `<div class="cabeca"><div><h1>${esc(titulo)}</h1></div><span class="fase">Fase ${fase} do piloto</span></div>
-  <div class="painel"><div class="vazio"><h3>Em construção</h3><p>${esc(texto)}</p></div></div>`;
   }
   var abasAdmin = (S2) => `<nav class="abas">${[["usuarios", "Pessoas"], ["config", "Configurações"], ["logins", "Registro de logins"]].map(([r, t]) => `<a href="#/admin/${r}" ${S2.rota === "admin/" + r || r === "usuarios" && S2.rota === "admin" ? 'aria-current="page"' : ""}>${esc(t)}</a>`).join("")}</nav>`;
   function telaAdminUsuarios(S2) {
@@ -595,8 +869,8 @@
     <label class="marcar"><input type="checkbox" name="ativo" ${m.ativo ? "checked" : ""} ${eu ? "disabled" : ""}><span><b>Tem acesso</b><br><span class="mudo pequeno">${eu ? "Você não pode tirar o seu próprio acesso." : "Sem acesso, a pessoa sai na hora. O histórico dela continua na auditoria."}</span></span></label>
   </form>`, `<button class="btn" data-a="fechar">Cancelar</button><button class="btn prim" type="submit" form="formMembro" ${S2.ocupado ? "disabled" : ""}>${ocupado(S2, "Salvando", "Salvar")}</button>`);
   }
-  function gaveta(titulo, corpo, pe) {
-    return `<div class="veu" data-a="fechar-fora"><section class="gaveta" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+  function gaveta(titulo, corpo, pe, variante) {
+    return `<div class="veu" data-a="fechar-fora"><section class="gaveta${variante ? " " + variante : ""}" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
   <div class="gaveta-cab"><h2>${esc(titulo)}</h2><button class="icobtn" data-a="fechar" aria-label="Fechar">${ico("fechar")}</button></div>
   <div class="gaveta-corpo">${corpo}</div><div class="gaveta-pe">${pe}</div></section></div>`;
   }
@@ -630,15 +904,16 @@
     <td data-rot="IP" class="num mudo">${esc(l.ip || "—")}</td><td data-rot="Aparelho" class="mudo">${esc(aparelho(l.agente))}</td></tr>`).join("")}
   </tbody></table></div>` : `<div class="vazio"><p>Nenhum login registrado ainda.</p></div>`}</div>`;
   }
-  var CAMPOS = { papel: "papel", ativo: "acesso", nome: "nome", chefe_id: "chefe direto", cargo: "cargo", capacidade_semanal: "capacidade", rotina_fixa: "rotina fixa", limite_aprovacao: "limite de aprovação", minutos_inatividade: "tempo sem uso", status: "situação", plano: "plano", valido_ate: "validade", sso_microsoft: "login Microsoft" };
+  var CAMPOS = { prioridade: "prioridade", responsavel_id: "responsável", codigo: "código", papel: "papel", ativo: "acesso", nome: "nome", chefe_id: "chefe direto", cargo: "cargo", capacidade_semanal: "capacidade", rotina_fixa: "rotina fixa", limite_aprovacao: "limite de aprovação", minutos_inatividade: "tempo sem uso", status: "situação", plano: "plano", valido_ate: "validade", sso_microsoft: "login Microsoft" };
   var IGNORAR = /* @__PURE__ */ new Set(["atualizado_em", "atualizado_por", "entrou_em", "criado_em", "aceito_em", "aceito_por", "expira_em", "convidado_por", "email"]);
   function valorLegivel(k, v, nomes) {
     if (v == null || v === "") return "vazio";
-    if (k === "chefe_id") return nomes[v] || "outra pessoa";
+    if (k === "chefe_id" || k === "responsavel_id") return nomes[v] || "outra pessoa";
+    if (k === "prioridade") return { alta: "alta", media: "média", baixa: "baixa" }[v] || v;
     if (k === "papel") return nomePapel(v);
     if (k === "ativo" || k === "sso_microsoft") return v ? "sim" : "não";
     if (k === "capacidade_semanal" || k === "rotina_fixa" || k === "limite_aprovacao") return horas(v);
-    if (k === "status") return { pendente: "pendente", aceito: "aceito", cancelado: "cancelado" }[v] || v;
+    if (k === "status") return { pendente: "pendente", aceito: "aceito", cancelado: "cancelado", ativo: "ativo", pausado: "pausado", concluido: "concluído" }[v] || v;
     return String(v);
   }
   function frasesAuditoria(a, nomes) {
@@ -654,6 +929,30 @@
     if (a.tabela === "perfis_equipe" && a.acao === "INSERT") return [`Cadastrou capacidade de ${quem || "uma pessoa"}: ${horas(d.capacidade_semanal)}, rotina ${horas(d.rotina_fixa)}`];
     if (a.tabela === "modulos_empresa" && a.acao === "INSERT") return [`Ativou o Saus360 Equipe (plano ${d.plano})`];
     if (a.tabela === "config_equipe" && a.acao === "INSERT") return [`Criou as regras da empresa: limite ${horas(d.limite_aprovacao)}`];
+    const nomeDe = (id) => nomes[id] || "alguém";
+    if (a.tabela === "solicitacoes") {
+      if (a.acao === "INSERT") return [`Pediu ${horas(d.horas)} de ${nomeDe(d.executor_id)} (semana de ${semanaCurta(d.semana)})`];
+      if (a.acao === "UPDATE") {
+        const out = [];
+        if (d.estado !== x.estado) {
+          if (d.estado === "aprovada") out.push(`Aprovou ${horas(d.horas)} de ${nomeDe(d.executor_id)} (semana de ${semanaCurta(d.semana)})${d.justificativa ? ": " + d.justificativa : ""}`);
+          else if (d.estado === "rejeitada") out.push(`Recusou o pedido de ${nomeDe(d.solicitante_id)} para ${nomeDe(d.executor_id)}: ${d.motivo_rejeicao}`);
+          else if (d.estado === "cancelada") out.push(`Cancelou o pedido de ${horas(d.horas)} para ${nomeDe(d.executor_id)}`);
+          else if (d.estado === "contraproposta") out.push(`Fez uma contraproposta no pedido de ${nomeDe(d.solicitante_id)}`);
+          else if (d.estado === "pendente") out.push(`Pedido de ${nomeDe(d.solicitante_id)} para ${nomeDe(d.executor_id)} voltou a esperar decisão (${horas(d.horas)})`);
+        }
+        if (d.horas_reais !== x.horas_reais && d.horas_reais != null) out.push(`Registrou ${horas(d.horas_reais)} reais (de ${horas(d.horas)} aprovadas)`);
+        return out;
+      }
+    }
+    if (a.tabela === "contrapropostas") {
+      if (a.acao === "INSERT") return [`Contrapropôs ${horas(d.horas)} na semana de ${semanaCurta(d.semana)}${d.mensagem ? ": " + d.mensagem : ""}`];
+      if (a.acao === "UPDATE" && d.resposta !== x.resposta) return [d.resposta === "aceita" ? `Aceitou a contraproposta de ${nomeDe(d.autor_id)}` : `Não aceitou a contraproposta de ${nomeDe(d.autor_id)}`];
+      return [];
+    }
+    if (a.tabela === "projetos" && a.acao === "INSERT") return [`Criou o projeto ${d.codigo} ${d.nome}`];
+    if (a.tabela === "ausencias") return a.acao === "INSERT" ? [`Registrou ausência de ${horas(d.horas)} na semana de ${semanaCurta(d.semana)}`] : a.acao === "DELETE" ? [`Removeu uma ausência de ${horas(x.horas)} (semana de ${semanaCurta(x.semana)})`] : [];
+    if (a.tabela === "comentarios") return a.acao === "INSERT" ? [`Comentou num pedido: ${String(d.texto || "").slice(0, 80)}`] : [];
     if (a.acao === "UPDATE") {
       const mud = Object.keys(d).filter((k) => !IGNORAR.has(k) && CAMPOS[k] && JSON.stringify(d[k]) !== JSON.stringify(x[k]));
       if (!mud.length) return [];
@@ -729,6 +1028,78 @@
   </form>`, `<button class="btn" data-a="fechar">Cancelar</button><button class="btn prim" type="submit" form="formModulo">Salvar</button>`);
   }
 
+  // src/tempo-real.js
+  function conectarAvisos(userId, aoChegar) {
+    let ws = null, batida = null, renovar2 = null, ref = 0, fechado = false, tentativas = 0;
+    const topico = "realtime:avisos-" + userId;
+    const enviar2 = (o) => {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
+    };
+    async function abrir() {
+      if (fechado) return;
+      try {
+        ws = new WebSocket(SUPA_URL.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(SUPA_KEY) + "&vsn=1.0.0");
+      } catch (e) {
+        return;
+      }
+      ws.onopen = async () => {
+        tentativas = 0;
+        let token = null;
+        try {
+          token = await tokenAtual();
+        } catch (e) {
+        }
+        ref++;
+        enviar2({ topic: topico, event: "phx_join", ref: String(ref), join_ref: String(ref), payload: {
+          config: {
+            broadcast: { self: false },
+            presence: { key: "" },
+            private: false,
+            postgres_changes: [{ event: "INSERT", schema: "public", table: "notificacoes", filter: "user_id=eq." + userId }]
+          },
+          access_token: token
+        } });
+        batida = setInterval(() => enviar2({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++ref) }), 25e3);
+        renovar2 = setInterval(async () => {
+          try {
+            enviar2({ topic: topico, event: "access_token", payload: { access_token: await tokenAtual() }, ref: String(++ref) });
+          } catch (e) {
+          }
+        }, 10 * 6e4);
+      };
+      ws.onmessage = (ev) => {
+        let m;
+        try {
+          m = JSON.parse(ev.data);
+        } catch (e) {
+          return;
+        }
+        if (m.event === "postgres_changes" && m.payload && m.payload.data && m.payload.data.record) aoChegar(m.payload.data.record);
+      };
+      ws.onclose = () => {
+        clearInterval(batida);
+        clearInterval(renovar2);
+        if (!fechado) setTimeout(abrir, Math.min(6e4, 2e3 * Math.pow(2, tentativas++)));
+      };
+      ws.onerror = () => {
+        try {
+          ws.close();
+        } catch (e) {
+        }
+      };
+    }
+    abrir();
+    return { fechar() {
+      fechado = true;
+      clearInterval(batida);
+      clearInterval(renovar2);
+      try {
+        ws && ws.close();
+      } catch (e) {
+      }
+    } };
+  }
+
   // src/app.js
   var ERROS_ES = JSON.parse("{}");
   var GOTRUE = [
@@ -745,7 +1116,17 @@
   var traduzErro = (m) => {
     const g = GOTRUE.find(([re]) => re.test(m || ""));
     if (g) return g[1];
-    return document.documentElement.lang === "es" && ERROS_ES[m] || m;
+    if (document.documentElement.lang !== "es" || !m) return m;
+    if (ERROS_ES[m]) return ERROS_ES[m];
+    for (const k in ERROS_ES) {
+      if (!k.includes("%")) continue;
+      const r = m.match(new RegExp("^" + k.split("%").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+)") + "$"));
+      if (r) {
+        let i = 1;
+        return ERROS_ES[k].replace(/%/g, () => r[i++]);
+      }
+    }
+    return m;
   };
   var S = {
     tela: "carregando",
@@ -763,7 +1144,17 @@
     ativandoMfa: false,
     menu: false,
     enviado: false,
-    retorno: null
+    retorno: null,
+    semana: semanaAtual(),
+    filtros: {},
+    gruposFechados: { fechada: true },
+    detalhe: null,
+    acaoDet: null,
+    disp: null,
+    avisos: null,
+    avisosAbertos: false,
+    contaCaixa: 0,
+    cargaDesde: semanaAtual()
   };
   var app = document.getElementById("app");
   var CHAVE_EMP = "s360eq-empresa";
@@ -803,22 +1194,38 @@
       default:
         h = `<div class="carregando">Carregando…</div>`;
     }
-    const foco = document.activeElement && document.activeElement.name;
+    const ativo = document.activeElement, foco = ativo && ativo.name, cursor = ativo && typeof ativo.selectionStart === "number" ? ativo.selectionStart : null;
+    const digitado = {};
+    app.querySelectorAll(".gaveta textarea[name], .gaveta input[name]:not([type=hidden]):not([type=checkbox]):not([type=password]), .filtros input[name]").forEach((el) => {
+      if (el.value) digitado[el.closest("form") ? (el.closest("form").dataset.form || "") + ":" + el.name : el.name] = el.value;
+    });
     app.innerHTML = h;
     aplicarMedidas(app);
+    app.querySelectorAll(".gaveta textarea[name], .gaveta input[name]:not([type=hidden]):not([type=checkbox]):not([type=password]), .filtros input[name]").forEach((el) => {
+      const k = el.closest("form") ? (el.closest("form").dataset.form || "") + ":" + el.name : el.name;
+      if (!el.value && digitado[k] != null) el.value = digitado[k];
+    });
     if (foco) {
       const el = app.querySelector(`[name="${foco}"]`);
-      if (el && el.type !== "hidden") el.focus();
+      if (el && el.type !== "hidden") {
+        el.focus();
+        if (cursor != null && typeof el.setSelectionRange === "function") {
+          try {
+            el.setSelectionRange(cursor, cursor);
+          } catch (e) {
+          }
+        }
+      }
     }
   }
   function miolo() {
     if (!S.emp.modulo_ok) return telaModuloOff(S);
     const r = S.rota;
     if (r === "semana") return telaSemana(S);
-    if (r === "solicitacoes") return telaFase(S, "Solicitações", "Aqui você pede horas a outra pessoa, vê a disponibilidade dela na hora e acompanha a negociação.", 2);
-    if (r === "aprovacao") return telaFase(S, "Caixa de aprovação", "Aqui chegam os pedidos que você precisa aprovar, contrapropor ou recusar, com o motivo.", 2);
-    if (r === "equipe") return telaFase(S, "Equipe", "A carga da equipe por semana, com alerta de quem passou de 100% da capacidade.", 3);
-    if (r === "projetos") return telaFase(S, "Projetos", "Projetos com código, prioridade e responsável, para cada pedido de horas apontar a um projeto.", 2);
+    if (r === "solicitacoes") return telaSolicitacoes(S);
+    if (r === "aprovacao") return telaCaixa(S);
+    if (r === "equipe") return telaEquipe(S);
+    if (r === "projetos") return telaProjetos(S);
     if (r === "auditoria") return telaAuditoria(S);
     if (r === "admin" || r === "admin/usuarios") return telaAdminUsuarios(S);
     if (r === "admin/config") return telaAdminConfig(S);
@@ -831,6 +1238,10 @@
     if (S.gaveta === "convidar") return gavetaConvidar(S);
     if (S.gaveta === "editar") return gavetaEditar(S);
     if (S.gaveta === "modulo") return gavetaModulo(S);
+    if (S.gaveta === "nova-sol") return gavetaNovaSol(S, gaveta);
+    if (S.gaveta === "ausencia") return gavetaAusencia(S, gaveta);
+    if (S.gaveta === "sol") return gavetaSol(S, gaveta);
+    if (S.gaveta === "projeto") return gavetaProjeto(S, gaveta);
     return "";
   }
   var toastT;
@@ -928,6 +1339,7 @@
     } catch (e) {
     }
     vigiarInatividade();
+    iniciarAvisos();
     S.tela = "app";
     if (!location.hash.startsWith("#/")) history.replaceState(null, "", "#/semana");
     return abrirRota();
@@ -953,11 +1365,38 @@
       history.replaceState(null, "", "#/semana");
       S.rota = "semana";
     }
+    if (r === "equipe" && !["gestor", "admin"].includes(S.emp.papel)) {
+      history.replaceState(null, "", "#/semana");
+      S.rota = "semana";
+    }
     render();
+    await carregarRota();
+  }
+  async function carregarRota(semDesenhar) {
     try {
-      if (!S.emp.modulo_ok) return;
-      if (S.rota === "semana") await carregarSemana();
-      else if (S.rota === "admin" || S.rota === "admin/usuarios") S.dados.usuarios = await rpc("eq_admin_usuarios", { e: S.emp.id });
+      if (!S.emp || !S.emp.modulo_ok) return;
+      const e = S.emp.id;
+      if (S.rota === "semana") S.dados.semana = await rpc("eq_minha_semana", { e, s: S.semana });
+      else if (S.rota === "solicitacoes") {
+        const f = S.filtros;
+        const [q, pr, ps] = await Promise.all([
+          rpc("eq_solicitacoes", { e, p_semana: f.semana || null, p_projeto: f.projeto || null, p_pessoa: f.pessoa || null, p_busca: f.busca || null }),
+          S.dados.projetos ? S.dados.projetos : rpc("eq_projetos", { e }),
+          S.dados.pessoas ? S.dados.pessoas : rpc("eq_pessoas", { e })
+        ]);
+        S.dados.quadro = q;
+        S.dados.projetos = pr;
+        S.dados.pessoas = ps;
+      } else if (S.rota === "aprovacao") S.dados.caixa = await rpc("eq_caixa", { e });
+      else if (S.rota === "projetos") {
+        const [pr, ps] = await Promise.all([rpc("eq_projetos", { e }), rpc("eq_pessoas", { e })]);
+        S.dados.projetos = pr;
+        S.dados.pessoas = ps;
+      } else if (S.rota === "equipe") {
+        const [c, p] = await Promise.all([rpc("eq_carga_equipe", { e, p_desde: S.cargaDesde, p_semanas: 6 }), rpc("eq_painel", { e })]);
+        S.dados.carga = c;
+        S.dados.painel = p;
+      } else if (S.rota === "admin" || S.rota === "admin/usuarios") S.dados.usuarios = await rpc("eq_admin_usuarios", { e: S.emp.id });
       else if (S.rota === "admin/logins") S.dados.logins = await rpc("eq_admin_logins", { e: S.emp.id, p_limite: 300 });
       else if (S.rota === "auditoria") {
         const [aud, us] = await Promise.all([rpc("eq_admin_auditoria", { e: S.emp.id, p_limite: 400 }), rpc("eq_admin_usuarios", { e: S.emp.id })]);
@@ -966,19 +1405,111 @@
       } else if (S.rota === "conta") S.dados.fatores = await auth.fatores();
       else if (S.rota === "saus360") S.dados.empresas = await rpc("eq_super_empresas");
     } catch (e) {
+      if (semDesenhar) return;
+      erro(e);
+    }
+    if (!semDesenhar) render();
+  }
+  var conexaoAvisos = null;
+  var sondagem = null;
+  async function atualizarAvisos() {
+    if (!S.emp || !S.emp.modulo_ok) return;
+    try {
+      const [n, cx] = await Promise.all([rpc("eq_notificacoes", { e: S.emp.id, p_limite: 30 }), rpc("eq_caixa", { e: S.emp.id })]);
+      S.avisos = n;
+      S.contaCaixa = cx.filter((x) => x.motivo_caixa !== "acompanhar").length;
+    } catch (e) {
+    }
+  }
+  function iniciarAvisos() {
+    pararAvisos();
+    atualizarAvisos().then(render);
+    conexaoAvisos = conectarAvisos(S.ctx.user_id, async (reg) => {
+      if (!S.emp || reg.empresa_id !== S.emp.id) return;
+      toast(reg.texto);
+      await atualizarAvisos();
+      if (S.gaveta === "sol" && S.detalhe && reg.solicitacao_id === S.detalhe.id) await abrirSolicitacao(S.detalhe.id, true);
+      if (!S.gaveta) await carregarRota();
+      else {
+        await carregarRota(true);
+        render();
+      }
+    });
+    sondagem = setInterval(async () => {
+      const antes = S.avisos ? S.avisos.nao_lidas : 0;
+      await atualizarAvisos();
+      if (S.avisos && S.avisos.nao_lidas !== antes) {
+        if (!S.gaveta) await carregarRota();
+        else {
+          await carregarRota(true);
+          render();
+        }
+      }
+    }, 6e4);
+  }
+  function pararAvisos() {
+    if (conexaoAvisos) conexaoAvisos.fechar();
+    conexaoAvisos = null;
+    clearInterval(sondagem);
+    S.avisos = null;
+    S.avisosAbertos = false;
+  }
+  async function abrirSolicitacao(id, silencioso) {
+    if (!silencioso) {
+      S.gaveta = "sol";
+      S.detalhe = null;
+      S.acaoDet = null;
+      limparMsg();
+      render();
+    }
+    try {
+      S.detalhe = await rpc("eq_solicitacao", { p_id: id });
+    } catch (e) {
       erro(e);
     }
     render();
   }
-  async function carregarSemana() {
-    const me = S.ctx.user_id, e = S.emp.id;
-    const [perfil] = await ler_("perfis_equipe", `empresa_id=eq.${e}&user_id=eq.${me}&select=chefe_id,cargo,capacidade_semanal,rotina_fixa`);
-    let chefe = "";
-    if (perfil && perfil.chefe_id) {
-      const [m] = await ler_("membros", `empresa_id=eq.${e}&user_id=eq.${perfil.chefe_id}&ativo=is.true&select=nome`);
-      chefe = m ? m.nome : "";
-    }
-    S.dados.semana = { perfil: perfil && { ...perfil, capacidade_semanal: Number(perfil.capacidade_semanal), rotina_fixa: Number(perfil.rotina_fixa) }, chefe };
+  async function depoisDeAgir(msgToast) {
+    S.acaoDet = null;
+    if (msgToast) toast(msgToast);
+    const id = S.detalhe && S.detalhe.id;
+    await Promise.all([id ? rpc("eq_solicitacao", { p_id: id }).then((d) => {
+      S.detalhe = d;
+    }) : null, atualizarAvisos(), carregarRota()]);
+  }
+  var dispT = null;
+  var dispSeq = 0;
+  function pedirDisp() {
+    clearTimeout(dispT);
+    dispT = setTimeout(async () => {
+      const f = S.f, seq = ++dispSeq;
+      if (!f.executor || !f.semana) {
+        S.disp = null;
+        return atualizarDisp();
+      }
+      const h = numero(f.horas);
+      try {
+        const d = await rpc("eq_disponibilidade", { e: S.emp.id, u: f.executor, s: f.semana, h: h > 0 ? h : 0 });
+        if (seq !== dispSeq) return;
+        const p = (S.dados.pessoas || []).find((x) => x.user_id === f.executor);
+        S.disp = { ...d, nome_executor: p ? p.nome : "" };
+      } catch (e) {
+        erro(e);
+      }
+      atualizarDisp();
+    }, 250);
+  }
+  function atualizarDisp() {
+    const box = app.querySelector(".gaveta .disp");
+    if (S.gaveta !== "nova-sol" || !box) return;
+    box.innerHTML = dispHtml(S);
+    aplicarMedidas(box);
+  }
+  async function garantirListas() {
+    const e = S.emp.id;
+    const [pr, ps] = await Promise.all([S.dados.projetos || rpc("eq_projetos", { e }), S.dados.pessoas || rpc("eq_pessoas", { e })]);
+    S.dados.projetos = pr;
+    S.dados.pessoas = ps;
   }
   window.addEventListener("hashchange", () => {
     if (S.tela === "app") abrirRota();
@@ -1308,6 +1839,109 @@
         toast("Empresa atualizada.");
       });
     }
+    if (tipo === "filtros") {
+      S.filtros.busca = (v.busca || "").trim();
+      return carregarRota();
+    }
+    if (tipo === "solicitar") {
+      Object.assign(S.f, v);
+      const h = numero(v.horas);
+      const p = !v.executor ? "Escolha quem vai fazer." : !v.projeto ? "Escolha o projeto." : !(h > 0 && h <= 80 && h * 2 === Math.floor(h * 2)) ? "Informe as horas em passos de meia hora (de 0,5 a 80)." : (v.descricao || "").trim().length < 3 ? "Descreva o que precisa ser feito." : null;
+      if (p) {
+        S.msg = { tipo: "erro", texto: p };
+        return render();
+      }
+      return passo(async () => {
+        const id = await rpc("eq_solicitar", { e: S.emp.id, p_executor: v.executor, p_projeto: v.projeto, p_semana: v.semana, p_horas: h, p_descricao: v.descricao.trim() });
+        S.f = {};
+        S.disp = null;
+        toast("Pedido enviado.");
+        await Promise.all([atualizarAvisos(), carregarRota()]);
+        await abrirSolicitacao(id);
+      });
+    }
+    if (tipo === "ausencia") {
+      const h = numero(v.horas);
+      Object.assign(S.f, v);
+      if (!(h > 0 && h * 2 === Math.floor(h * 2))) {
+        S.msg = { tipo: "erro", texto: "Informe as horas em passos de meia hora." };
+        return render();
+      }
+      return passo(async () => {
+        await rpc("eq_registrar_ausencia", { e: S.emp.id, p_semana: v.semana, p_horas: h, p_tipo: v.tipo, p_obs: v.obs || "" });
+        S.f = {};
+        S.gaveta = null;
+        S.semana = v.semana;
+        toast("Ausência registrada.");
+        await carregarRota();
+      });
+    }
+    if (tipo === "aprovar") {
+      return passo(async () => {
+        await rpc("eq_aprovar", { p_id: S.detalhe.id, p_justificativa: (v.justificativa || "").trim() });
+        await depoisDeAgir("Pedido aprovado.");
+      });
+    }
+    if (tipo === "recusar") {
+      if ((v.motivo || "").trim().length < 3) {
+        S.msg = { tipo: "erro", texto: "Recusar exige um motivo." };
+        return render();
+      }
+      return passo(async () => {
+        await rpc("eq_rejeitar", { p_id: S.detalhe.id, p_motivo: v.motivo.trim() });
+        await depoisDeAgir("Pedido recusado.");
+      });
+    }
+    if (tipo === "contrapropor") {
+      const h = numero(v.horas);
+      if (!(h > 0 && h <= 80 && h * 2 === Math.floor(h * 2))) {
+        S.msg = { tipo: "erro", texto: "Informe as horas em passos de meia hora (de 0,5 a 80)." };
+        return render();
+      }
+      return passo(async () => {
+        await rpc("eq_contrapropor", { p_id: S.detalhe.id, p_semana: v.semana, p_horas: h, p_mensagem: (v.mensagem || "").trim() });
+        await depoisDeAgir("Contraproposta enviada.");
+      });
+    }
+    if (tipo === "horas-reais") {
+      const h = numero(v.horas);
+      if (!(h >= 0 && h <= 80 && h * 2 === Math.floor(h * 2))) {
+        S.msg = { tipo: "erro", texto: "Informe as horas em passos de meia hora (de 0 a 80)." };
+        return render();
+      }
+      return passo(async () => {
+        await rpc("eq_registrar_horas_reais", { p_id: S.detalhe.id, p_horas: h });
+        await depoisDeAgir("Horas reais registradas.");
+      });
+    }
+    if (tipo === "comentar") {
+      const t = (v.texto || "").trim();
+      if (!t) return;
+      return passo(async () => {
+        await rpc("eq_comentar", { p_id: S.detalhe.id, p_texto: t });
+        form.querySelector("textarea").value = "";
+        S.detalhe = await rpc("eq_solicitacao", { p_id: S.detalhe.id });
+      });
+    }
+    if (tipo === "projeto") {
+      Object.assign(S.f, v);
+      if (!(v.codigo || "").trim()) {
+        S.msg = { tipo: "erro", texto: "Informe o código do projeto." };
+        return render();
+      }
+      if ((v.nome || "").trim().length < 2) {
+        S.msg = { tipo: "erro", texto: "Informe o nome do projeto." };
+        return render();
+      }
+      return passo(async () => {
+        await rpc("eq_admin_salvar_projeto", { e: S.emp.id, p_id: v.id || null, p_codigo: v.codigo, p_nome: v.nome, p_prioridade: v.prioridade, p_responsavel: v.responsavel || null, p_status: v.status });
+        S.f = {};
+        S.gaveta = null;
+        toast("Projeto salvo.");
+        S.dados.projetos = null;
+        await carregarRota();
+      });
+    }
   }
   async function acao(el, ev) {
     const a = el.dataset.a;
@@ -1316,6 +1950,7 @@
       return irPara(el.dataset.v);
     }
     if (a === "sair") {
+      pararAvisos();
       await auth.sair("local");
       S.ctx = null;
       S.emp = null;
@@ -1326,6 +1961,7 @@
     }
     if (a === "sair-todos") {
       if (!confirm("Sair de todos os aparelhos? Você vai precisar entrar de novo em cada um.")) return;
+      pararAvisos();
       await auth.sair("global");
       S.ctx = null;
       S.emp = null;
@@ -1393,6 +2029,7 @@
     if (a === "fechar") {
       S.gaveta = null;
       S.convite = null;
+      S.detalhe = null;
       limparMsg();
       return render();
     }
@@ -1400,10 +2037,131 @@
       if (ev.target === el) {
         S.gaveta = null;
         S.convite = null;
+        S.detalhe = null;
         limparMsg();
         render();
       }
       return;
+    }
+    if (a === "semana") {
+      S.semana = el.dataset.v;
+      S.dados.semana = null;
+      render();
+      return carregarRota();
+    }
+    if (a === "nova-sol") {
+      S.gaveta = "nova-sol";
+      S.f = { semana: S.rota === "semana" ? S.semana : semanaAtual() };
+      S.disp = null;
+      limparMsg();
+      render();
+      await garantirListas();
+      return render();
+    }
+    if (a === "usar-semana") {
+      S.f.semana = el.dataset.v;
+      const sel = app.querySelector('#formSol [name="semana"]');
+      if (sel) sel.value = el.dataset.v;
+      S.disp = null;
+      atualizarDisp();
+      return pedirDisp();
+    }
+    if (a === "nova-ausencia") {
+      S.gaveta = "ausencia";
+      S.f = { semana: S.semana, tipo: "ferias" };
+      limparMsg();
+      return render();
+    }
+    if (a === "remover-ausencia") {
+      if (!confirm("Remover esta ausência?")) return;
+      try {
+        await rpc("eq_remover_ausencia", { p_id: el.dataset.id });
+        toast("Ausência removida.");
+        await carregarRota();
+      } catch (e) {
+        erro(e);
+        render();
+      }
+      return;
+    }
+    if (a === "abrir-sol") return abrirSolicitacao(el.dataset.id);
+    if (a === "acao-det") {
+      S.acaoDet = el.dataset.v || null;
+      limparMsg();
+      return render();
+    }
+    if (a === "cp-aceitar" || a === "cp-recusar") {
+      S.ocupado = true;
+      render();
+      try {
+        const r = await rpc("eq_responder_contraproposta", { p_id: S.detalhe.id, p_aceitar: a === "cp-aceitar" });
+        await depoisDeAgir(a === "cp-recusar" ? "Pedido original mantido." : r === "aprovada" ? "Contraproposta aceita: pedido aprovado." : "Contraproposta aceita: agora espera a decisão do chefe.");
+      } catch (e) {
+        erro(e);
+      }
+      S.ocupado = false;
+      return render();
+    }
+    if (a === "cancelar-sol") {
+      if (!confirm("Cancelar este pedido?")) return;
+      try {
+        await rpc("eq_cancelar", { p_id: S.detalhe.id });
+        await depoisDeAgir("Pedido cancelado.");
+      } catch (e) {
+        erro(e);
+      }
+      return render();
+    }
+    if (a === "grupo") {
+      S.gruposFechados[el.dataset.v] = !S.gruposFechados[el.dataset.v];
+      return render();
+    }
+    if (a === "novo-projeto") {
+      S.gaveta = "projeto";
+      S.editando = null;
+      S.f = {};
+      limparMsg();
+      return render();
+    }
+    if (a === "editar-projeto") {
+      S.gaveta = "projeto";
+      S.editando = el.dataset.id;
+      S.f = {};
+      limparMsg();
+      return render();
+    }
+    if (a === "carga-semanas") {
+      const n = Number(el.dataset.v);
+      const d = /* @__PURE__ */ new Date(S.cargaDesde + "T12:00:00");
+      d.setDate(d.getDate() + 7 * n);
+      S.cargaDesde = n === 0 ? semanaAtual() : d.toISOString().slice(0, 10);
+      S.dados.carga = null;
+      render();
+      return carregarRota();
+    }
+    if (a === "avisos") {
+      S.avisosAbertos = !S.avisosAbertos;
+      render();
+      if (S.avisosAbertos) {
+        await atualizarAvisos();
+        render();
+      }
+      return;
+    }
+    if (a === "avisos-lidos") {
+      try {
+        await rpc("eq_marcar_lidas", { e: S.emp.id, p_ids: null });
+        await atualizarAvisos();
+      } catch (e) {
+      }
+      return render();
+    }
+    if (a === "aviso") {
+      S.avisosAbertos = false;
+      rpc("eq_marcar_lidas", { e: S.emp.id, p_ids: [Number(el.dataset.id)] }).then(atualizarAvisos).then(render).catch(() => {
+      });
+      if (el.dataset.sol) return abrirSolicitacao(el.dataset.sol);
+      return render();
     }
     if (a === "copiar-link") {
       const i = document.getElementById("linkConvite");
@@ -1476,12 +2234,17 @@
     acao(el, ev);
   });
   app.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && S.avisosAbertos) {
+      S.avisosAbertos = false;
+      return render();
+    }
     if (ev.key === "Escape" && S.gaveta) {
       S.gaveta = null;
       S.convite = null;
+      S.detalhe = null;
       render();
     }
-    if (ev.key === "Enter" && ev.target.matches("tr[data-a]")) {
+    if (ev.key === "Enter" && ev.target.matches("tr[data-a], li[data-a]")) {
       ev.preventDefault();
       acao(ev.target, ev);
     }
@@ -1491,8 +2254,9 @@
     if (!S.ocupado) enviar(ev.target);
   });
   app.addEventListener("change", (ev) => {
-    if (ev.target.dataset.a === "trocar-empresa") {
-      const e = S.ctx.empresas.find((x) => x.id === ev.target.value);
+    const t = ev.target;
+    if (t.dataset.a === "trocar-empresa") {
+      const e = S.ctx.empresas.find((x) => x.id === t.value);
       if (e) {
         S.emp = e;
         S.dados = {};
@@ -1500,7 +2264,23 @@
           localStorage.setItem(CHAVE_EMP, e.id);
         } catch (x) {
         }
+        iniciarAvisos();
         abrirRota();
+      }
+    }
+    if (t.dataset.filtro) {
+      S.filtros[t.name] = t.value;
+      S.dados.quadro = null;
+      render();
+      carregarRota();
+    }
+    if (t.closest && t.closest("#formSol")) {
+      const mudou = S.f[t.name] !== t.value;
+      S.f[t.name] = t.value;
+      if (t.tagName === "SELECT" && t.dataset.disp && mudou) {
+        S.disp = null;
+        atualizarDisp();
+        pedirDisp();
       }
     }
   });
@@ -1511,6 +2291,24 @@
       const r = regrasSenha(i.value), lis = i.closest("form").querySelectorAll(".regras li"), fz = i.closest("form").querySelector(".forca");
       [r.tamanho, r.letra, r.numero].forEach((ok, k) => lis[k] && lis[k].classList.toggle("ok", ok));
       if (fz) fz.dataset.n = forcaSenha(i.value);
+    }
+    if (i.name === "busca" && i.closest(".filtros")) {
+      clearTimeout(buscaT);
+      buscaT = setTimeout(() => {
+        S.filtros.busca = i.value.trim();
+        carregarRota();
+      }, 350);
+    }
+    if (i.tagName !== "SELECT" && i.closest && i.closest("#formSol")) {
+      S.f[i.name] = i.value;
+      if (i.name === "horas") pedirDisp();
+    }
+  });
+  var buscaT = null;
+  document.addEventListener("click", (ev) => {
+    if (S.avisosAbertos && !ev.target.closest(".sino-caixa")) {
+      S.avisosAbertos = false;
+      render();
     }
   });
   var tick;
