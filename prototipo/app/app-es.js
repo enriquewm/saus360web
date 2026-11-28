@@ -1699,6 +1699,11 @@
           await carregar();
           return;
         }
+        if (d && Array.isArray(d.identities) && d.identities.length === 0) {
+          S.tela = "entrar";
+          S.msg = { tipo: "aviso", texto: 'Este correo ya tiene cuenta. Entra con tu contraseña o usa "Olvidé mi contraseña".' };
+          return;
+        }
         S.reenvioAte = Date.now() + 6e4;
         S.tela = "confirme";
         tickReenvio();
