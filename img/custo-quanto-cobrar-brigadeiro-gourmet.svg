@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" width="600" height="500" role="img" aria-label="Para onde vai o dinheiro: Brigadeiro gourmet: receita com 25 unidades, venda de R$ 106,25">
+<rect width="600" height="500" rx="18" fill="#FBF8F3"/>
+<g font-family="Manrope, Segoe UI, Roboto, Arial, sans-serif">
+<text x="32" y="50" font-size="26" font-weight="800" fill="#1F2340">Para onde vai o dinheiro</text>
+<text x="32" y="80" font-size="17" font-weight="600" fill="#4A4F73">Brigadeiro gourmet: receita com 25 unidades, venda de R$ 106,25</text>
+<text x="32" y="124" font-size="19" font-weight="800" fill="#1F2340">Seu lucro</text>
+<text x="568" y="124" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 42,80 · 40%</text>
+<rect x="32" y="136" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="136" width="536.0" height="16" rx="4" fill="#E0A21F"/>
+<text x="32" y="188" font-size="19" font-weight="700" fill="#1F2340">Mão de obra</text>
+<text x="568" y="188" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 30,00 · 28%</text>
+<rect x="32" y="200" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="200" width="375.7" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="252" font-size="19" font-weight="700" fill="#1F2340">Ingredientes</text>
+<text x="568" y="252" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 24,73 · 23%</text>
+<rect x="32" y="264" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="264" width="309.7" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="316" font-size="19" font-weight="700" fill="#1F2340">Embalagem</text>
+<text x="568" y="316" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 6,25 · 6%</text>
+<rect x="32" y="328" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="328" width="78.3" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="380" font-size="19" font-weight="700" fill="#1F2340">Gás e energia</text>
+<text x="568" y="380" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 2,47 · 2%</text>
+<rect x="32" y="392" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="392" width="31.0" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="476" font-size="15" font-weight="600" fill="#4A4F73">Exemplo com preços de novembro de 2026 e 40% de lucro · saus360.com.br</text>
+</g></svg>
