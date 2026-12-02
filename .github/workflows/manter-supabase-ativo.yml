@@ -1,0 +1,40 @@
+# Mantém os projetos do Supabase (plano Free) ativos.
+# O Supabase pausa projetos Free com pouca atividade em 7 dias. Este job faz, 2 vezes por dia,
+# consultas só de leitura nos dois projetos. Não grava nada e não aparece no app:
+#   - produção (decanta): loja_publica com uma loja que não existe → responde "nao_encontrada"
+#   - piloto Saus360 Equipe: eq_ping() → responde "ok"
+# As chaves abaixo são as chaves públicas (anon/publishable) que o próprio site já usa.
+# Se um projeto estiver pausado ou fora do ar, o job falha e o GitHub avisa por e-mail.
+name: Manter Supabase ativo
+
+on:
+  schedule:
+    - cron: "17 11 * * *"   # 08:17 em São Paulo
+    - cron: "47 22 * * *"   # 19:47 em São Paulo
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PROD_URL: https://yawimfjkcntexqantjgy.supabase.co
+      PROD_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlhd2ltZmprY250ZXhxYW50amd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM0NjQ2NjcsImV4cCI6MjEwOTA0MDY2N30.ZoIec8r_B2OC85Nnt5iPhBs-ccOPpH71EAySiO1OHcY
+      EQUIPE_URL: https://ojnjfrqzwjbyhmjqxirl.supabase.co
+      EQUIPE_KEY: sb_publishable_ItdXRy3sCa040UKmvU2FVQ_aRyF3FPT
+    steps:
+      - name: Consultas só de leitura
+        run: |
+          set -eu
+          for i in 1 2 3; do
+            curl -fsS --retry 3 --retry-delay 10 -X POST "$PROD_URL/rest/v1/rpc/loja_publica" \
+              -H "apikey: $PROD_KEY" -H "Authorization: Bearer $PROD_KEY" -H "Content-Type: application/json" \
+              -d '{"p_slug":"ping-manter-ativo"}'
+            echo
+            curl -fsS --retry 3 --retry-delay 10 -X POST "$EQUIPE_URL/rest/v1/rpc/eq_ping" \
+              -H "apikey: $EQUIPE_KEY" -H "Content-Type: application/json" -d '{}'
+            echo
+            sleep 20
+          done
