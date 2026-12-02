@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" width="600" height="500" role="img" aria-label="Quantas empresas continuam abertas: Empresas abertas em 2012 no Brasil, ano a ano">
+<rect width="600" height="500" rx="18" fill="#FBF8F3"/>
+<g font-family="Manrope, Segoe UI, Roboto, Arial, sans-serif">
+<text x="32" y="50" font-size="26" font-weight="800" fill="#1F2340">Quantas empresas continuam abertas</text>
+<text x="32" y="80" font-size="17" font-weight="600" fill="#4A4F73">Empresas abertas em 2012 no Brasil, ano a ano</text>
+<text x="32" y="124" font-size="19" font-weight="700" fill="#1F2340">Depois de 1 ano</text>
+<text x="568" y="124" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">78,9%</text>
+<rect x="32" y="136" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="136" width="536.0" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="188" font-size="19" font-weight="700" fill="#1F2340">Depois de 2 anos</text>
+<text x="568" y="188" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">64,5%</text>
+<rect x="32" y="200" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="200" width="438.2" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="252" font-size="19" font-weight="700" fill="#1F2340">Depois de 3 anos</text>
+<text x="568" y="252" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">55,0%</text>
+<rect x="32" y="264" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="264" width="373.6" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="316" font-size="19" font-weight="700" fill="#1F2340">Depois de 4 anos</text>
+<text x="568" y="316" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">47,2%</text>
+<rect x="32" y="328" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="328" width="320.6" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="380" font-size="19" font-weight="800" fill="#1F2340">Depois de 5 anos</text>
+<text x="568" y="380" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">39,8%</text>
+<rect x="32" y="392" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="392" width="270.4" height="16" rx="4" fill="#E0A21F"/>
+<text x="32" y="476" font-size="15" font-weight="600" fill="#4A4F73">Fonte: IBGE, Demografia das Empresas (divulgado em out/2019)</text>
+</g></svg>

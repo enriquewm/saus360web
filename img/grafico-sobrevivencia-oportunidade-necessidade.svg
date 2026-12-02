@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 308" width="600" height="308" role="img" aria-label="Por que abriu faz diferença: Empresas que continuavam abertas, pelo motivo de abrir">
+<rect width="600" height="308" rx="18" fill="#FBF8F3"/>
+<g font-family="Manrope, Segoe UI, Roboto, Arial, sans-serif">
+<text x="32" y="50" font-size="26" font-weight="800" fill="#1F2340">Por que abriu faz diferença</text>
+<text x="32" y="80" font-size="17" font-weight="600" fill="#4A4F73">Empresas que continuavam abertas, pelo motivo de abrir</text>
+<text x="32" y="124" font-size="19" font-weight="800" fill="#1F2340">Abriu por oportunidade</text>
+<text x="568" y="124" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">58%</text>
+<rect x="32" y="136" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="136" width="536.0" height="16" rx="4" fill="#E0A21F"/>
+<text x="32" y="188" font-size="19" font-weight="700" fill="#1F2340">Abriu por necessidade</text>
+<text x="568" y="188" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">28%</text>
+<rect x="32" y="200" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="200" width="258.8" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="284" font-size="15" font-weight="600" fill="#4A4F73">Fonte: Sebrae, Sobrevivência de Empresas 2020 (jun/2021)</text>
+</g></svg>
