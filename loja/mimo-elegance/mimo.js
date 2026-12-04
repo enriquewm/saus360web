@@ -18,9 +18,9 @@
   /* CARRO: embalagens e combos (chave → quantidade). PECAS: canecas, uma linha para cada jeito de personalizar (frase, foto da frente, foto do verso, recado). */
   var L = null, NOME = "", PRODS = [], COMBOS = [], CARRO = {}, PECAS = [], BUSCA = "", ENVIANDO = false, ERRO = "", CAMPO = "", OUTRA = false, QF = 1, ED = null;
   var FORM = { nome: "", fone: "", modo: "", end: "", data: "", hora: "", obs: "", site: "" };
-  var HERO = { v: "me_cn_branca", t: "", quente: false, foto: null, verso: null, ly: "lados", n: 0 };
+  var HERO = { v: "", t: "", quente: false, foto: null, verso: null, ly: "lados", n: 0 };
   var MAXFRASE = 36, MAXREC = 120;
-  var ORDEM_HERO = ["me_cn_branca", "me_cn_cor_rosa", "me_cn_cor_azul", "me_cn_coracao", "me_cn_magica"];
+  var ORDEM_HERO = ["sp-int-roc-325", "sp-int-cia-325", "sp-cor-ver-325", "sp-mag-fos-325", "sp-met-our-325", "me_cn_branca", "me_cn_cor_rosa", "me_cn_cor_azul", "me_cn_coracao", "me_cn_magica"];
   var SELOS = { novo: "Novidade", top: "Mais pedido", limitado: "Edição limitada" };
   var MOEDA = { BR: ["pt-BR", "BRL"], MX: ["es-MX", "MXN"], US: ["en-US", "USD"] };
   var money = function (n) { var c = L && tem(MOEDA, L.pais) ? MOEDA[L.pais] : MOEDA.BR; return Number(n || 0).toLocaleString(c[0], { style: "currency", currency: c[1] }); };
@@ -61,6 +61,8 @@
 
   /* ---------- ilustrações: canecas e caixas desenhadas, para quando o produto ainda não tem foto ---------- */
   var UID = 0, TINTA = "#14183A", COB = "#2640D8", ROSA = "#F7B9C6";
+  /* pintinhas do esmalte e do glitter, sempre nos mesmos lugares */
+  var acaso = function (i) { var x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
   var SPEC = {
     me_cn_branca: { corpo: "#FFFFFF", alca: "#FFFFFF", dentro: "#EEF0F8", dentro2: "#DCE0EF" },
     me_cn_cor_rosa: { corpo: "#FFFFFF", alca: "#F28CA3", aro: "#F28CA3", dentro: "#F28CA3", dentro2: "#E0728C" },
@@ -73,8 +75,95 @@
     me_cx_kraft: { caixa: "kraft" },
     me_cx_presente: { caixa: "laco" }
   };
+  /* ---------- catálogo SUBLI-PANAS: o código do produto (sp-linha-cor-ml) diz o modelo, a cor e o tamanho ----------
+     Assim a vitrine junta as cores de um mesmo modelo num cartão só e desenha cada caneca com as cores certas.
+     Produto com outro código (cadastrado depois no app) continua aparecendo sozinho, desenhado pelo nome. */
+  var CORES = {
+    ama: ["Amarelo", "#F2C230"], lar: ["Laranja", "#F08A24"], cia: ["Azul ciano", "#1FB3E5"], azl: ["Azul light", "#86C5EE"],
+    azv: ["Azul violeta", "#5560D2"], ali: ["Azul lilás", "#98A2E6"], lil: ["Lilás", "#B497DF"], orq: ["Orquídea", "#C46FC0"],
+    pre: ["Preto", "#26262E"], cin: ["Cinza", "#9A9EA7"], vem: ["Verde médio", "#3DAA58"], vec: ["Verde claro", "#9AD57C"],
+    vee: ["Verde escuro", "#1E6A3A"], pes: ["Pêssego", "#F5B08A"], roc: ["Rosa claro", "#F5A6BC"], vin: ["Vinho", "#7B1E3D"],
+    ver: ["Vermelho", "#D42D39"], ros: ["Rosa", "#EC6D98"], azu: ["Azul", "#2449B8"], met: ["Alça prata metalizada", "#BFC5CD"],
+    fos: ["Preta fosca", "#2A2A31"], bri: ["Preta brilho", "#15151B"], dou: ["Dourada", "#D9B45A"], bra: ["Branca", "#FFFFFF"],
+    vid: ["Vidro transparente", "#DCEAF1"], pra: ["Prata", "#C3C8CF"], our: ["Ouro", "#D4AF37"], cor: ["Alça coração", "#FFFFFF"]
+  };
+  var BRANCA = { corpo: "#FFFFFF", alca: "#FFFFFF", dentro: "#EEF0F8", dentro2: "#DCE0EF" };
+  var MAGICA = { corpo: "#2A2A31", alca: "#2A2A31", linha: "#1D1D26", dentro: "#3A3A48", dentro2: "#101016", texto: "#FFE7B3", magica: true };
+  var TARJA_PRETA = { corpo: "#26262E", alca: "#26262E", linha: "#1D1D26", tarja: "#FFFFFF", dentro: "#3A3A44", dentro2: "#1C1C22" };
+  /* mistura a cor com branco (k > 0) ou preto (k < 0) */
+  function tom(hex, k) {
+    var n = parseInt(String(hex).slice(1), 16), c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (v) { return Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)); });
+    return "#" + c.map(function (v) { return (v < 16 ? "0" : "") + v.toString(16); }).join("");
+  }
+  var mais = function () { return Object.assign.apply(null, [{}, BRANCA].concat([].slice.call(arguments))); };
+  var colorida = function (h) { return { alca: h, aro: h, dentro: h, dentro2: tom(h, -0.16) }; };
+  /* g: cartão em que a caneca entra; n: nome do cartão; pre: começo do nome da opção; s: desenho a partir da cor */
+  var LINHAS = {
+    int: { g: "int", n: "Interior colorido", s: function (h, c) { return c === "met" ? mais({ alca: h, aro: h }) : mais(colorida(h)); } },
+    col: { g: "col", n: "Com colherzinha", s: function (h) { return mais(colorida(h), { colher: h }); } },
+    cor: { g: "cor", n: "Alça coração", s: function (h) { return mais(colorida(h), { coracao: true }); } },
+    corb: { g: "cor", pre: "Borda coração", s: function (h) { return mais({ alca: h, aro: h, coracao: true }); } },
+    mag: { g: "mag", n: "Caneca mágica", s: function (h, c) { return Object.assign({}, MAGICA, { corpo: h, alca: h }, c === "bri" ? { brilho: 0.34 } : {}); } },
+    magcor: { g: "mag", pre: "Alça coração", s: function () { return Object.assign({}, MAGICA, { corpo: "#15151B", alca: "#15151B", brilho: 0.34, coracao: true }); } },
+    gli: { g: "mag", pre: "Glitter", s: function (h) { var e = tom(h, -0.45); return Object.assign({}, MAGICA, { corpo: e, alca: e, linha: tom(h, -0.6), glitter: tom(h, 0.55), brilho: 0.3 }); } },
+    per: { g: "per", n: "Perolizada", s: function (h, c) { var b = c === "bra" ? "#F6F2EA" : h; return mais({ corpo: b, alca: b, brilho: 0.8, linha: tom(b, -0.18) }); } },
+    tar: { g: "tar", n: "Tarja branca", s: function (h, c) { return c === "vid" ? mais({ corpo: h, alca: h, linha: "#A8C2CE", tarja: "#FFFFFF", dentro: "#EAF3F7", dentro2: "#D2E3EA", brilho: 0.75 }) : Object.assign({}, TARJA_PRETA); } },
+    met: { g: "met", n: "Alça e borda metálica", s: function (h) { return mais({ alca: h, aro: h }); } },
+    apo: { g: "apo", s: function () { return mais({ aro: "#D4AF37" }); } },
+    con: { g: "con", s: function () { return mais({}); } },
+    lua: { g: "lua", s: function () { return mais({}); } },
+    cco: { g: "cco", s: function () { return mais({ coracao: true }); } },
+    enc: { g: "enc", n: "Casal com encaixe", s: function (h, c) { return mais(c === "cor" ? { coracao: true } : {}); } },
+    kit: { s: function (h, c) { return c === "2tb" ? Object.assign({}, TARJA_PRETA) : mais({ f: 0.72, alca: "#C3C8CF" }); } }
+  };
+  var SPCACHE = Object.create(null);
+  function codigo(p) {
+    var m = /^sp-([a-z]+)-([a-z0-9]+)-(\d{2,4})$/.exec((p && p.id) || "");
+    return m && tem(LINHAS, m[1]) ? { l: m[1], c: m[2], ml: +m[3], li: LINHAS[m[1]] } : null;
+  }
+  function specSP(p) {
+    if (p && SPCACHE[p.id]) return SPCACHE[p.id];
+    var c = codigo(p); if (!c) return null;
+    var h = tem(CORES, c.c) ? CORES[c.c][1] : "#FFFFFF";
+    return (SPCACHE[p.id] = c.li.s(h, c.c));
+  }
+  /* cartões da vitrine: canecas do mesmo modelo, na ordem em que a loja cadastrou */
+  var GR = Object.create(null), SEL = Object.create(null);
+  function agrupar() {
+    GR = Object.create(null);
+    PRODS.forEach(function (p) {
+      var c = codigo(p); if (!c || !c.li.g) return;
+      var g = p.cat + ":" + c.li.g;
+      if (!GR[g]) GR[g] = { id: g, n: LINHAS[c.li.g].n || "", ps: [] };
+      GR[g].ps.push(p);
+    });
+    Object.keys(GR).forEach(function (g) { if (GR[g].ps.length < 2 || !GR[g].n) delete GR[g]; });
+  }
+  function grupoDe(p) { var c = codigo(p); if (!c || !c.li.g) return null; var g = GR[p.cat + ":" + c.li.g]; return g && g.ps.indexOf(p) >= 0 ? g : null; }
+  function selDe(g) { var s = g.ps.find(function (p) { return p.id === SEL[g.id]; }); return s || g.ps[0]; }
+  /* nome da opção dentro do cartão: a cor (e o detalhe do modelo e o tamanho quando o cartão mistura) */
+  function rotVar(p) {
+    var c = codigo(p), g = grupoDe(p); if (!c || !g) return p.nome;
+    var cor = tem(CORES, c.c) ? CORES[c.c][0] : c.c.toUpperCase();
+    var t = (c.li.pre ? c.li.pre + " · " : "") + cor;
+    var mls = g.ps.map(function (x) { var y = codigo(x); return y ? y.ml : 0; });
+    if (mls.some(function (v) { return v !== mls[0]; })) t += " · " + c.ml + " ml";
+    return t;
+  }
+  function corVar(p) { var c = codigo(p); return c && tem(CORES, c.c) ? CORES[c.c][1] : "#FFFFFF"; }
+  /* bolinhas de cor: no cartão mostra até 8 e o resto abre a personalização */
+  function bolinhas(g, sel, acao, max) {
+    var mesmaLinha = g.ps.every(function (p) { var c = codigo(p); return c && c.l === codigo(g.ps[0]).l; });
+    var lista = max && g.ps.length > max ? g.ps.slice(0, max - 1) : g.ps, resto = g.ps.length - lista.length;
+    if (lista.indexOf(sel) < 0) lista = lista.slice(0, -1).concat([sel]);
+    return '<div class="sws" role="group" aria-label="' + (mesmaLinha ? "Cores" : "Opções") + '">' + lista.map(function (p) {
+      var c = codigo(p), cl = c && (c.c === "our" || c.c === "dou") ? " ouro" : c && (c.c === "pra" || c.c === "met") ? " prata" : c && c.l === "gli" ? " gli" : c && c.c === "vid" ? " vidro" : "";
+      return '<button type="button" class="sw' + cl + '" data-a="' + acao + '" data-g="' + esc(g.id) + '" data-k="' + esc(p.id) + '" aria-pressed="' + (p === sel) + '" aria-label="' + esc(rotVar(p)) + '" title="' + esc(rotVar(p)) + '" style="--c:' + corVar(p) + '"></button>';
+    }).join("") + (resto > 0 ? '<button type="button" class="sw mais-c" data-a="ver" data-k="' + esc(sel.id) + '" aria-label="Ver as ' + g.ps.length + ' opções">+' + resto + "</button>" : "") + "</div>";
+  }
   function specDe(p) {
     if (p && tem(SPEC, p.id)) return SPEC[p.id];
+    var sp = specSP(p); if (sp) return sp;
     var n = norm((p && p.nome) || "");
     if (p && p.itens) return { caixa: "laco" };
     if (/kraft|sacola|embalagem/.test(n)) return SPEC.me_cx_kraft;
@@ -107,7 +196,7 @@
   function mugSvg(s, o) {
     o = o || {};
     var id = "mg" + (++UID), f = o.f || 1, bw = s.bw || 88, bh = Math.round(112 * f), cx = 90, x0 = cx - bw / 2, x1 = cx + bw / 2, yb = 176, yt = yb - bh, ry = 9;
-    var ln = s.linha || "#CBD1E6", brilho = s.magica ? 0.16 : 0.55;
+    var ln = s.linha || "#CBD1E6", brilho = s.brilho != null ? s.brilho : s.magica ? 0.16 : 0.55;
     /* foto do cliente: só imagem gerada aqui (data:) ou do armazenamento do Saus360 */
     var ft = typeof o.foto === "string" && (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(o.foto) || (!!CFG.supabaseUrl && o.foto.indexOf(CFG.supabaseUrl + "/storage/v1/object/public/pedidos-fotos/") === 0 && !/["'<>\s\\]/.test(o.foto))) ? o.foto : "";
     var px = x0 + 5, py = yt + 8, pw = bw - 10, ph = bh - 8 - 12;
@@ -128,6 +217,8 @@
     /* corpo */
     var corpo = "M" + x0 + " " + yt + " L" + x0 + " " + (yb - 12) + " Q" + x0 + " " + yb + " " + (x0 + 12) + " " + yb + " L" + (x1 - 12) + " " + yb + " Q" + x1 + " " + yb + " " + x1 + " " + (yb - 12) + " L" + x1 + " " + yt + "Z";
     h += '<path d="' + corpo + '" fill="' + s.corpo + '" stroke="' + ln + '" stroke-width="1.5"/>';
+    if (s.tarja) h += '<rect x="' + (x0 + 0.8) + '" y="' + py + '" width="' + (bw - 1.6) + '" height="' + ph + '" fill="' + s.tarja + '"/>';
+    if (s.glitter) for (var gi = 0; gi < 26; gi++) h += '<circle cx="' + (x0 + 4 + acaso(gi) * (bw - 8)).toFixed(1) + '" cy="' + (yt + 10 + acaso(gi + 500) * (bh - 22)).toFixed(1) + '" r="' + (0.7 + acaso(gi + 900) * 0.9).toFixed(2) + '" fill="' + s.glitter + '"/>';
     if (s.lata) h += '<path d="M' + x0 + " " + (yt + 16) + " Q" + cx + " " + (yt + 24) + " " + x1 + " " + (yt + 16) + " M" + x0 + " " + (yb - 16) + " Q" + cx + " " + (yb - 8) + " " + x1 + " " + (yb - 16) + '" fill="none" stroke="' + ln + '" stroke-width="2"/>';
     if (s.esmalte) {
       h += '<path d="M' + x0 + " " + (yt + 12) + " Q" + cx + " " + (yt + 20) + " " + x1 + " " + (yt + 12) + '" fill="none" stroke="' + s.aro + '" stroke-width="2.5"/>';
@@ -149,6 +240,7 @@
     /* abertura */
     h += '<ellipse cx="' + cx + '" cy="' + yt + '" rx="' + bw / 2 + '" ry="' + ry + '" fill="' + s.dentro + '" stroke="' + (s.aro || ln) + '" stroke-width="' + (s.aro ? 3 : 1.5) + '"/>';
     h += '<ellipse cx="' + cx + '" cy="' + (yt + 1.5) + '" rx="' + (bw / 2 - 6) + '" ry="' + (ry - 3.5) + '" fill="' + s.dentro2 + '"/>';
+    if (s.colher) h += '<path d="M' + (cx + bw * 0.16) + " " + (yt + 1) + " L" + (cx + bw * 0.36) + " " + (yt - 34) + '" stroke="' + tom(s.colher, -0.2) + '" stroke-width="7" stroke-linecap="round"/><path d="M' + (cx + bw * 0.16) + " " + (yt + 1) + " L" + (cx + bw * 0.36) + " " + (yt - 34) + '" stroke="' + s.colher + '" stroke-width="4.6" stroke-linecap="round"/>';
     if (s.magica && o.grande) {
       var fio = function (x, y) { return '<path d="M' + x + " " + y + ' q-8 -11 0 -21 q8 -10 0 -20"/>'; };
       h += '<g class="vapor" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round">' + fio(cx - 16, yt - 10) + fio(cx, yt - 14) + fio(cx + 16, yt - 10) + "</g>";
@@ -218,12 +310,13 @@
       var t = tex.getContext("2d");
       t.fillStyle = s.corpo; t.fillRect(0, 0, W, H);
       if (s.esmalte) {
-        var acaso = function (i) { var x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }; /* pintinhas do esmalte, sempre nos mesmos lugares */
         t.fillStyle = "#C5CEEC";
         for (var i = 0; i < 90; i++) { t.beginPath(); t.arc(acaso(i) * W, (16 + acaso(i + 500) * (hc - 24)) * U, (1.1 + acaso(i + 900) * 0.9) * U, 0, 2 * Math.PI); t.fill(); }
         t.fillStyle = s.aro; t.fillRect(0, 11 * U, W, 2.5 * U);
       }
       if (s.lata) { t.fillStyle = ln; t.fillRect(0, 15 * U, W, 2 * U); t.fillRect(0, (hc - 9) * U, W, 2 * U); }
+      if (s.glitter) { t.fillStyle = s.glitter; for (var j = 0; j < 260; j++) { t.beginPath(); t.arc(acaso(j) * W, (6 + acaso(j + 500) * (hc - 10)) * U, (0.5 + acaso(j + 900) * 0.8) * U, 0, 2 * Math.PI); t.fill(); } }
+      if (s.tarja) { t.fillStyle = s.tarja; t.fillRect(0, 8 * U, W, (bh - 20) * U); }
       if (s.magica && !est.quente) return; /* a caneca mágica só mostra a estampa com bebida quente */
       var pw = 0.31 * W, py = 8 * U, ph = (bh - 20) * U, r = 5 * U, fr = imagem(est.frente), vs = imagem(est.verso), ly = est.ly;
       if (ly === "unidas" || ly === "volta") {
@@ -302,13 +395,17 @@
       }
       g.setTransform(k, 0, 0, k, ox, oy);
       var lado = function () { g.beginPath(); g.ellipse(cx, yt, R, RY, 0, Math.PI, 0, true); g.lineTo(cx + R, yb - RY); g.ellipse(cx, yb - RY, R, RY, 0, 0, Math.PI, false); g.closePath(); };
-      var br = s.magica ? 0.14 : 0.5, gr = g.createLinearGradient(cx - R, 0, cx + R, 0);
+      var br = s.brilho != null ? Math.min(0.9, s.brilho * 0.9) : s.magica ? 0.14 : 0.5, gr = g.createLinearGradient(cx - R, 0, cx + R, 0);
       gr.addColorStop(0, "rgba(20,24,58,.28)"); gr.addColorStop(0.1, "rgba(20,24,58,.06)"); gr.addColorStop(0.24, "rgba(255,255,255," + br + ")");
       gr.addColorStop(0.42, "rgba(255,255,255,0)"); gr.addColorStop(0.72, "rgba(20,24,58,0)"); gr.addColorStop(0.93, "rgba(20,24,58,.13)"); gr.addColorStop(1, "rgba(20,24,58,.32)");
       lado(); g.fillStyle = gr; g.fill(); g.strokeStyle = ln; g.lineWidth = 1.5; g.stroke();
       /* boca da caneca */
       g.beginPath(); g.ellipse(cx, yt, R, RY, 0, 0, 2 * Math.PI); g.fillStyle = s.dentro; g.fill(); g.strokeStyle = s.aro || ln; g.lineWidth = s.aro ? 3 : 1.5; g.stroke();
       g.beginPath(); g.ellipse(cx, yt + 1.5, R - 6, RY - 3.5, 0, 0, 2 * Math.PI); g.fillStyle = s.dentro2; g.fill();
+      if (s.colher) {
+        g.lineCap = "round";
+        [[7, tom(s.colher, -0.2)], [4.6, s.colher]].forEach(function (c) { g.beginPath(); g.moveTo(cx + R * 0.32, yt + 1); g.lineTo(cx + R * 0.72, yt - 34); g.strokeStyle = c[1]; g.lineWidth = c[0]; g.stroke(); });
+      }
       if (s.magica && est.quente) {
         g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 3.4; g.lineCap = "round";
         [[-16, 10], [0, 14], [16, 10]].forEach(function (p) { var x = cx + p[0], y = yt - p[1]; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - 8, y - 11, x, y - 21); g.quadraticCurveTo(x + 8, y - 31, x, y - 41); g.stroke(); });
@@ -562,7 +659,7 @@
       L = r.loja || {}; L.hoje = /^\d{4}-\d{2}-\d{2}$/.test(r.hoje || "") ? r.hoje : new Date().toISOString().slice(0, 10);
       L.antecedencia = Math.max(0, Math.min(60, parseInt(L.antecedencia, 10) || 0)); L.taxa = Math.max(0, Number(L.taxa) || 0); L.minimo = Math.max(0, Number(L.minimo) || 0);
       NOME = bonito(L.nome || "Loja");
-      PRODS = Array.isArray(r.produtos) ? r.produtos : []; COMBOS = Array.isArray(r.combos) ? r.combos : [];
+      PRODS = Array.isArray(r.produtos) ? r.produtos : []; COMBOS = Array.isArray(r.combos) ? r.combos : []; agrupar();
       document.title = NOME + " · Canecas personalizadas";
       recuperar();
       Object.keys(CARRO).forEach(function (k) { if (!item(k)) delete CARRO[k]; });
@@ -596,6 +693,23 @@
       '<div class="otx"><h3>' + esc(p.nome) + "</h3>" + (p.desc ? '<p class="desc2">' + esc(p.desc) + "</p>" : "") +
       '<div class="rod' + (ehCaneca(p) ? " cust" : "") + '"><div>' + precoHtml(p, p.un) + (p.pronta ? '<span class="pronta">Pronta entrega</span>' : "") + '</div><div class="ctl" data-ctl="' + esc(p.id) + '">' + ctl(p.id) + "</div></div></div></li>";
   }
+  function objGrupo(g) {
+    var p = selDe(g), d = pct(p);
+    return '<li class="obj grp" data-g="' + esc(g.id) + '"><div class="palco-o"><button class="ov" data-a="ver" data-k="' + esc(p.id) + '" aria-label="' + esc(p.nome) + ", " + esc(money(p.preco)) + '">' + visual(p) + "</button>" +
+      (tem(SELOS, p.selo) ? '<span class="selo">' + SELOS[p.selo] + "</span>" : "") + (d > 0 ? '<span class="laco">−' + d + "%</span>" : "") + "</div>" +
+      '<div class="otx"><h3>' + esc(g.n) + '</h3><p class="varn">' + esc(rotVar(p)) + "</p>" + bolinhas(g, p, "var", 8) +
+      '<div class="rod cust"><div>' + precoHtml(p, p.un) + (p.pronta ? '<span class="pronta">Pronta entrega</span>' : "") + '</div><div class="ctl" data-ctl="' + esc(p.id) + '">' + ctl(p.id) + "</div></div></div></li>";
+  }
+  function trocaGrupo(gid, k) {
+    var g = GR[gid]; if (!g || !g.ps.some(function (p) { return p.id === k; })) return;
+    SEL[gid] = k;
+    Array.prototype.forEach.call(document.querySelectorAll(".grp"), function (li) {
+      if (li.dataset.g !== gid) return;
+      var tmp = document.createElement("ul"); tmp.innerHTML = objGrupo(g); var novo = tmp.firstChild;
+      li.parentNode.replaceChild(novo, li);
+      var b = novo.querySelector('.sw[data-k="' + k.replace(/"/g, "") + '"]'); if (b) b.focus({ preventScroll: true });
+    });
+  }
   function comboItens(c) { return (c.itens || []).map(function (i) { return numTxt(i.q) + (i.un && i.un !== "un" ? " " + i.un : "") + " " + i.nome; }).join(" + "); }
   function cardCombo(c) {
     var k = "c:" + c.id, econ = r2(Number(c.de) - Number(c.preco));
@@ -616,7 +730,9 @@
       var ps = PRODS.filter(function (p) { return p.cat === c.cat; });
       /* os destaques da loja vêm primeiro na prateleira */
       ps = ps.filter(function (p) { return p.destaque; }).concat(ps.filter(function (p) { return !p.destaque; }));
-      s.push({ id: c.id, l: c.l, t: c.l, n: ps.length, kraft: c.cat === "embalagens", h: '<ul class="fila">' + ps.map(obj).join("") + "</ul>" });
+      var feitos = [], cards = [];
+      ps.forEach(function (p) { var g = grupoDe(p); if (!g) cards.push(obj(p)); else if (feitos.indexOf(g) < 0) { feitos.push(g); cards.push(objGrupo(g)); } });
+      s.push({ id: c.id, l: c.l, t: c.l, n: ps.length, kraft: c.cat === "embalagens", h: '<ul class="fila">' + cards.join("") + "</ul>" });
     });
     return s;
   }
@@ -633,7 +749,11 @@
   }
 
   /* ---------- capa: escreva a frase e veja na caneca ---------- */
-  function variantes() { return ORDEM_HERO.map(function (id) { return PRODS.find(function (p) { return p.id === id; }); }).filter(Boolean); }
+  function variantes() {
+    var vs = ORDEM_HERO.map(function (id) { return PRODS.find(function (p) { return p.id === id; }); }).filter(Boolean).slice(0, 5);
+    if (vs.length < 3) PRODS.forEach(function (p) { if (vs.length < 5 && vs.indexOf(p) < 0 && ehCaneca(p)) vs.push(p); });
+    return vs;
+  }
   function heroProd() { return PRODS.find(function (p) { return p.id === HERO.v; }) || variantes()[0]; }
   function heroRotulo(p) { return "Prévia: " + p.nome + (HERO.t.trim() ? ", com o texto " + HERO.t.trim() : "") + (HERO.foto ? ", com foto na frente" : "") + (HERO.verso ? ", com foto no verso" : ""); }
   function heroSvg() {
@@ -849,6 +969,7 @@
     var q = $("e-q"); if (q) q.textContent = numTxt(ED.q);
     edBotao();
   }
+  var g1 = function (g) { return g.ps.every(function (p) { return codigo(p).l === codigo(g.ps[0]).l; }) ? "Cor" : "Opção"; };
   function verEstudio() {
     var it = item(ED.k), o = it.o, foto = imgOk(o.foto), d = pct(o), t = ED.tipo;
     var rot = { sem: rotSem(o), frase: "Com frase", foto: "Com foto", ambos: "Frase e foto" };
@@ -857,6 +978,8 @@
     h += "<h2>" + esc(it.nome) + "</h2>" + precoHtml(o, it.un) +
       (d > 0 ? '<p style="margin-top:8px"><span class="econ">' + d + "% de desconto" + (o.ate ? " até " + dataBR(o.ate) : "") + "</span></p>" : "") +
       (o.pronta ? '<p><span class="pronta" style="font-size:14px;margin-top:8px">Pronta entrega</span></p>' : "") + (o.desc ? '<p class="desc">' + esc(o.desc) + "</p>" : "");
+    var gk = !ED.ln ? grupoDe(o) : null;
+    if (gk) h += '<span class="lbl" id="e-cor">' + esc(g1(gk)) + ': <span class="varn">' + esc(rotVar(o)) + "</span></span>" + bolinhas(gk, o, "e-var", 0);
     if (ED.n) h += '<div class="aviso">' + numTxt(qCaneca(ED.k)) + " na sacola. Monte a próxima abaixo.</div>";
     h += '<span class="lbl" id="e-l">Como você quer sua caneca?</span><div class="tipos" role="group" aria-labelledby="e-l">' +
       TIPOS.map(function (x) { return '<button type="button" data-a="e-tipo" data-id="' + x + '" aria-pressed="' + (x === t) + '">' + rot[x] + "<small>" + sub[x] + "</small></button>"; }).join("") + "</div>" +
@@ -1011,6 +1134,8 @@
     if (a === "ir") { var s = $("s-" + id); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "limpar") { BUSCA = ""; var b = $("busca"); if (b) b.value = ""; $("conteudo").innerHTML = conteudo(); if ($("abas")) $("abas").hidden = false; if ($("fimloja")) $("fimloja").hidden = false; espiar(); return; }
     if (a === "compartilhar") { compartilhar(); return; }
+    if (a === "var") { trocaGrupo(t.dataset.g, k); return; }
+    if (a === "e-var" && ED && !ED.ln && it) { ED.k = k; ED.erro = ""; SEL[t.dataset.g] = k; trocaGrupo(t.dataset.g, k); verEstudio(); var nb = document.querySelector('.folha .sw[aria-pressed="true"]'); if (nb) nb.focus({ preventScroll: true }); return; }
     if (a === "modelo") { if (item(id)) { HERO.v = id; HERO.quente = false; heroAtualiza(); } return; }
     if (a === "chip") { HERO.t = String(t.dataset.t || "").slice(0, MAXFRASE); var hf = $("h-frase"); if (hf) hf.value = HERO.t; heroAtualiza(); return; }
     if (a === "quente") { HERO.quente = !HERO.quente; heroAtualiza(); return; }
