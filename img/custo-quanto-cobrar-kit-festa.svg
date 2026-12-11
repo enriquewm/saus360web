@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" width="600" height="500" role="img" aria-label="Para onde vai o dinheiro: Kit festa: kit com bolo de 2 kg e 50 docinhos, venda de R$ 263,00">
+<rect width="600" height="500" rx="18" fill="#FBF8F3"/>
+<g font-family="Manrope, Segoe UI, Roboto, Arial, sans-serif">
+<text x="32" y="50" font-size="26" font-weight="800" fill="#1F2340">Para onde vai o dinheiro</text>
+<text x="32" y="80" font-size="17" font-weight="600" fill="#4A4F73">Kit festa: kit com bolo de 2 kg e 50 docinhos, venda de R$ 263,00</text>
+<text x="32" y="124" font-size="19" font-weight="800" fill="#1F2340">Seu lucro</text>
+<text x="568" y="124" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 105,48 · 40%</text>
+<rect x="32" y="136" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="136" width="536.0" height="16" rx="4" fill="#E0A21F"/>
+<text x="32" y="188" font-size="19" font-weight="700" fill="#1F2340">Mão de obra</text>
+<text x="568" y="188" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 70,00 · 27%</text>
+<rect x="32" y="200" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="200" width="355.7" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="252" font-size="19" font-weight="700" fill="#1F2340">Ingredientes</text>
+<text x="568" y="252" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 67,43 · 26%</text>
+<rect x="32" y="264" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="264" width="342.6" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="316" font-size="19" font-weight="700" fill="#1F2340">Embalagem</text>
+<text x="568" y="316" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 12,00 · 5%</text>
+<rect x="32" y="328" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="328" width="61.0" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="380" font-size="19" font-weight="700" fill="#1F2340">Gás e energia</text>
+<text x="568" y="380" font-size="19" font-weight="700" fill="#1F2340" text-anchor="end">R$ 8,09 · 3%</text>
+<rect x="32" y="392" width="536" height="16" rx="4" fill="#E9E4DA"/>
+<rect x="32" y="392" width="41.1" height="16" rx="4" fill="#0E7C9F"/>
+<text x="32" y="476" font-size="15" font-weight="600" fill="#4A4F73">Exemplo com preços de novembro de 2026 e 40% de lucro · saus360.com.br</text>
+</g></svg>
