@@ -70,7 +70,7 @@
         {"@type":"Question","name":"Como calcular a mão de obra de um doce?","acceptedAnswer":{"@type":"Answer","text":"Conte as horas de preparo, modelagem, embalagem e limpeza da receita e multiplique pelo valor que você quer ganhar por hora. Depois divida pelo rendimento para saber quanto de mão de obra vai em cada unidade."}},
         {"@type":"Question","name":"Como incluir gás e energia no preço dos doces?","acceptedAnswer":{"@type":"Answer","text":"Como é difícil medir o gás de cada receita, a maioria das confeitarias usa um percentual do custo dos ingredientes, geralmente entre 5% e 15%. Receitas de forno longo ficam perto do valor mais alto."}},
         {"@type":"Question","name":"Preciso cobrar mais caro no aplicativo de delivery?","acceptedAnswer":{"@type":"Answer","text":"Sim. Coloque a comissão do aplicativo no campo de taxa da calculadora. O preço sobe o suficiente para que o seu lucro continue o mesmo depois que o aplicativo fica com a parte dele."}},
-        {"@type":"Question","name":"A calculadora é grátis? Os meus dados ficam salvos?","acceptedAnswer":{"@type":"Answer","text":"É grátis e não precisa de cadastro. A conta fica salva só no seu navegador, para você continuar depois. Nada da receita é enviado para o Saus360."}}
+        {"@type":"Question","name":"A calculadora é grátis? Os meus dados ficam salvos?","acceptedAnswer":{"@type":"Answer","text":"É grátis e não precisa de cadastro. A conta fica salva só no seu navegador, para você continuar depois. Nada da receita é enviado para o Saus360, a não ser que você toque em “Salvar esta receita” e crie a sua conta."}}
       ]
     }
   ]
@@ -178,6 +178,8 @@ input[aria-invalid=true]{border-color:var(--erro)}
 .convite{margin-top:16px;background:#fff;color:var(--tinta);border-radius:16px;padding:16px}
 .convite p{font-size:15px;margin-bottom:12px}
 .convite .btn{width:100%}
+.convite .mini{font-size:13px;margin:8px 0 0;text-align:center;color:var(--tinta2)}
+.convite .mini[hidden]{display:none}
 
 /* Texto */
 .texto{max-width:760px;padding:24px 0 30px}
@@ -310,8 +312,9 @@ table.ex tfoot td{font-weight:800}
         <a id="zap" href="#" target="_blank" rel="noopener">Enviar no WhatsApp</a>
       </div>
       <div class="convite">
-        <p><b>Cansou de refazer a conta toda vez que o leite condensado sobe?</b> No Saus360 cada receita fica salva com a ficha técnica e o preço se atualiza sozinho.</p>
-        <a class="btn testar" href="/app/#criar">Testar grátis por 30 dias</a>
+        <p><b>Cansou de refazer a conta toda vez que o leite condensado sobe?</b> <span id="convTxt">No Saus360 cada receita fica salva com a ficha técnica e o preço se atualiza sozinho.</span></p>
+        <a class="btn testar" id="salvarRec" href="/app/#criar">Testar grátis por 30 dias</a>
+        <p class="mini" id="convMini" hidden>Teste grátis por 30 dias, sem cartão de crédito.</p>
       </div>
     </aside>
   </div>
@@ -376,7 +379,7 @@ table.ex tfoot td{font-weight:800}
     <details><summary>Como calcular a mão de obra de um doce?</summary><p>Conte as horas de preparo, modelagem, embalagem e limpeza da receita e multiplique pelo valor que você quer ganhar por hora. Depois divida pelo rendimento para saber quanto de mão de obra vai em cada unidade.</p></details>
     <details><summary>Como incluir gás e energia no preço dos doces?</summary><p>Como é difícil medir o gás de cada receita, a maioria das confeitarias usa um percentual do custo dos ingredientes, geralmente entre 5% e 15%. Receitas de forno longo ficam perto do valor mais alto.</p></details>
     <details><summary>Preciso cobrar mais caro no aplicativo de delivery?</summary><p>Sim. Coloque a comissão do aplicativo no campo de taxa da calculadora. O preço sobe o suficiente para que o seu lucro continue o mesmo depois que o aplicativo fica com a parte dele.</p></details>
-    <details><summary>A calculadora é grátis? Os meus dados ficam salvos?</summary><p>É grátis e não precisa de cadastro. A conta fica salva só no seu navegador, para você continuar depois. Nada da receita é enviado para o Saus360.</p></details>
+    <details><summary>A calculadora é grátis? Os meus dados ficam salvos?</summary><p>É grátis e não precisa de cadastro. A conta fica salva só no seu navegador, para você continuar depois. Nada da receita é enviado para o Saus360, a não ser que você toque em “Salvar esta receita” e crie a sua conta.</p></details>
   </section>
 </div>
 
@@ -407,7 +410,7 @@ table.ex tfoot td{font-weight:800}
 
 <script src="/app/config.js"></script>
 <script>
-/* Calculadora de preço de doces. Tudo roda no navegador; nada da receita é enviado a lugar nenhum. */
+/* Calculadora de preço de doces. Tudo roda no navegador; a receita só sai daqui se a pessoa tocar em "Salvar esta receita" e criar a conta. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -526,6 +529,9 @@ table.ex tfoot td{font-weight:800}
     }
     $("rAtual").innerHTML = ra;
     ultimo = isFinite(preco) && un > 0 ? { nome: nome, preco: preco, un: un, lucro: lucroUn, rende: rende, mg: mg } : null;
+    $("salvarRec").textContent = ultimo ? "Salvar esta receita" : "Testar grátis por 30 dias";
+    $("convTxt").textContent = ultimo ? "Salve no Saus360: a receita entra pronta na sua conta, com os ingredientes e o preço, e o custo se atualiza quando você registra uma compra nova." : "No Saus360 cada receita fica salva com a ficha técnica e o preço se atualiza sozinho.";
+    $("convMini").hidden = !ultimo;
     var txt = ultimo ? "Calculei o preço do " + (nome || "meu doce") + ": custo " + brl(un) + " e preço sugerido " + brl(preco) + " por unidade." : "Calculadora grátis de preço de doces:";
     $("zap").href = "https://wa.me/?text=" + encodeURIComponent(txt + " Faça a sua: https://saus360.com.br/calculadora-preco-doces/?utm_source=whatsapp&utm_campaign=compartilhar");
     salvar();
@@ -571,6 +577,18 @@ table.ex tfoot td{font-weight:800}
     var x = e.target.closest(".tira"); if (x) { x.closest(".ing").remove(); if (!lista.children.length) linha(); calcular(); return; }
   });
   $("addIng").addEventListener("click", function () { var el = linha(); el.querySelector("input").focus(); calcular(); });
+  /* "Salvar esta receita": deixa a conta guardada só neste navegador; o app (mesmo endereço) lê e cadastra quando a empresa é criada */
+  $("salvarRec").addEventListener("click", function () {
+    try {
+      if (!ultimo) { localStorage.removeItem("saus360-receita"); return; }
+      var v = function (k) { var n = num($(k).value); return isFinite(n) ? n : 0; };
+      var ings = Array.prototype.map.call(lista.children, function (el) {
+        var g = function (k) { return el.querySelector('[data-k="' + k + '"]').value; };
+        return isFinite(custoLinha(el)) ? { n: g("n").trim().slice(0, 50), p: num(g("p")), q: num(g("q")), qu: g("qu"), u: num(g("u")), uu: g("uu") } : null;
+      }).filter(function (i) { return i && i.q > 0 && i.u > 0; });
+      localStorage.setItem("saus360-receita", JSON.stringify({ v: 1, t: Date.now(), nome: ultimo.nome, rende: ultimo.rende, emb: v("emb"), ind: v("ind"), horas: v("horas"), vhora: v("vhora"), margem: v("margem"), taxa: v("taxa"), preco: Math.round(ultimo.preco * 100) / 100, ings: ings }));
+    } catch (e) {}
+  });
   $("copiar").addEventListener("click", function () {
     if (!ultimo) return;
     var t = (ultimo.nome || "Doce") + "\nRende: " + dec(ultimo.rende) + " unidades\nCusto por unidade: " + brl(ultimo.un) + "\nPreço sugerido: " + brl(ultimo.preco) + "\nLucro por unidade: " + brl(ultimo.lucro) + "\n\nCalculado em saus360.com.br/calculadora-preco-doces";

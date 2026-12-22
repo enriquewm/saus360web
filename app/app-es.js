@@ -1037,6 +1037,23 @@ function fetchComPrazo(url, opts) {
   REDE.pend++;
   return fetch(url, Object.assign({}, opts, { signal: ctl.signal })).finally(() => { clearTimeout(tm); REDE.pend = Math.max(0, REDE.pend - 1); });
 }
+/* Cadastro esperando a confirmação do e-mail. Quem sai do app para buscar o código (ex.: navegador do Instagram)
+   e volta depois cai direto na tela do código, com o e-mail preenchido. Fica só neste aparelho e some ao entrar. */
+const PEND_CONF = "saus360-confirmar";
+function pendenteGuardar(email) { try { localStorage.setItem(PEND_CONF, JSON.stringify({ email, t: Date.now() })); } catch (e) {} }
+function pendenteLimpar() { try { localStorage.removeItem(PEND_CONF); } catch (e) {} }
+function pendenteLer() {
+  try { const p = JSON.parse(localStorage.getItem(PEND_CONF) || "null"); if (p && typeof p.email === "string" && /^\S+@\S+\.\S+$/.test(p.email) && Date.now() - Number(p.t) < 7 * 864e5) return p; } catch (e) {}
+  pendenteLimpar(); return null;
+}
+function loginEstado() { return ui.login || (ui.login = { modo: "entrar", email: "", senha: "", nome: "", codigo: "", nova: "", err: "", msg: "", busy: false }); }
+function retomarConfirmacao() {
+  if (MODE !== null || ui.route !== "login") return;
+  const p = pendenteLer(); if (!p) return;
+  const L = loginEstado(); L.modo = "confirmar"; L.email = p.email; L.codigo = ""; L.err = ""; L.msg = "";
+  L.reenvioAte = Math.max(L.reenvioAte || 0, Number(p.t) + 60000); // o servidor só manda outro código 1 minuto depois do último
+  render();
+}
 async function bootSupa(CFG) {
   cloudState = "connecting"; render();
   try {
@@ -1044,18 +1061,23 @@ async function bootSupa(CFG) {
     SB.auth.onAuthStateChange((ev, s) => { SESSION = s; if (ev === "SIGNED_OUT") { unsubscribeAll(); MODE = null; EID = null; resetState(); UID = REAL_UID = null; PROFILE = null; ui.route = "login"; closeSheet(); render(); } });
     const { data } = await SB.auth.getSession();
     cloudState = "on";
-    if (!data.session) { ui.route = "login"; render(); entradaPorLink(); return; }
+    if (!data.session) { ui.route = "login"; render(); entradaPorLink(); retomarConfirmacao(); return; }
     await afterLogin(data.session);
   } catch (e) { cloudState = "off"; render(); }
 }
 async function afterLogin(session, aceiteFeito) {
   SESSION = session; UID = REAL_UID = session.user.id;
+  pendenteLimpar();
   if (!aceiteFeito && !(await conferirAceite())) return;
   PROFILE = { empresas: [] };
   try { await SupaBE.empresas(); } catch (e) {}
   let atual = ""; try { atual = localStorage.getItem("decanta-atual") || ""; } catch (e) {}
   if (MODE === null && atual && PROFILE.empresas.some(x => x.eid === atual)) await SupaBE.open(atual);
-  else { ui.route = "entrada"; render(); }
+  else {
+    ui.route = "entrada"; render();
+    /* conta nova que veio da calculadora: abre direto a criação da empresa, para a receita entrar */
+    if (MODE === null && !PROFILE.empresas.length && calcLer()) openSheet(initSheet("criarEmp"));
+  }
 }
 /* LGPD: só entra quem aceitou a versão atual dos termos. Quem acabou de marcar a caixa no cadastro registra aqui (a conta
    pode ter sido confirmada por código, sem sessão no momento do cadastro). Falha de rede não trava o app: tenta de novo no próximo login. */
@@ -1137,6 +1159,7 @@ function vEntrada() {
   <p class="lead">Tu gestión en 360°: inventario, compras, proveedores, ventas y finanzas de tu empresa, directo desde el celular.</p>`;
   if (cloudState === "connecting" || cloudState === "idle") h += `<div class="note info">Conectando…</div>`;
   if (SB && SESSION) h += `<div class="row"><span class="avatar">${ico("user", 20)}</span><span class="wmain"><b>${esc(SESSION.user.email || "")}</b><small>Cuenta conectada</small></span><button class="btn sm line" data-a="logout">Salir</button></div>`;
+  h += calcEspera();
   if (cloudState === "on") {
     if (PROFILE && PROFILE.empresas.length) h += `<p class="sec">Tus empresas</p><div class="list">${PROFILE.empresas.map(e => `<button class="row" data-a="openEmp" data-id="${esc(e.eid)}"><span class="avatar">${initials(e.nome)}</span><span class="wmain"><b>${esc(e.nome)}</b><small>Toca para entrar</small></span>${ico("chev", 18)}</button>`).join("")}</div>`;
     h += `<div class="btns"><button class="btn" data-a="sheet" data-k="criarEmp">Crear empresa</button><button class="btn ghost" data-a="sheet" data-k="entrarEmp">Entrar con código</button></div>`;
@@ -1158,13 +1181,17 @@ function vEntrada() {
 }
 /* ---- Login (app Android) ---- */
 function vLogin() {
-  const L = ui.login || (ui.login = { modo: "entrar", email: "", senha: "", nome: "", codigo: "", nova: "", err: "", msg: "", busy: false });
+  const L = loginEstado();
   const inp = (k, l, t, ph) => `<label class="field">${l}<input data-l="${esc(k)}" ${t} value="${esc(L[k] || "")}" placeholder="${esc(ph || "")}"></label>`;
   let h = `${marcaHtml()}<p class="lead">Tu gestión en 360°: inventario, compras, proveedores, ventas y consignación en el celular.</p>`;
   if (L.modo === "entrar" || L.modo === "criar") h += `<div class="seg" style="margin-bottom:6px"><button data-a="loginModo" data-id="entrar" aria-pressed="${esc(L.modo === "entrar")}">Entrar</button><button data-a="loginModo" data-id="criar" aria-pressed="${esc(L.modo === "criar")}">Crear cuenta</button></div>`;
+  if (L.modo === "criar" || L.modo === "confirmar") h += calcEspera();
   if (L.modo === "entrar") h += inp("email", "Correo", 'type="email" inputmode="email" autocomplete="email"', "tu@correo.com") + inp("senha", "Contraseña", 'type="password" autocomplete="current-password"', "") + `<button class="btn block" data-a="doLogin" ${L.busy ? "disabled" : ""}>${L.busy ? "Entrando…" : "Entrar"}</button><p class="hint center"><button data-a="loginModo" data-id="recuperar" style="background:none;border:0;color:var(--accent);font-weight:700">Olvidé mi contraseña</button></p>`;
   if (L.modo === "criar") h += inp("nome", "Tu nombre", 'autocomplete="name"', "Cómo te verá el equipo") + inp("email", "Correo", 'type="email" inputmode="email" autocomplete="email"', "tu@correo.com") + inp("senha", "Contraseña (mínimo 8 caracteres)", 'type="password" autocomplete="new-password"', "") + `<label class="aceite"><input type="checkbox" data-l="aceite" ${L.aceite ? "checked" : ""}><span>He leído y acepto los <button type="button" data-a="go" data-r="termos" style="background:none;border:0;padding:0;color:var(--accent);font-weight:700">Términos de uso y la Política de privacidad</button>.</span></label><button class="btn block" data-a="doSignup" ${L.busy ? "disabled" : ""}>${L.busy ? "Creando…" : "Crear cuenta"}</button>`;
-  if (L.modo === "confirmar") h += `<p>Enviamos un código a <b>${esc(L.email)}</b>. Escríbelo abajo, o toca el enlace del correo y después entra.</p>` + inp("codigo", "Código", 'inputmode="numeric" autocomplete="one-time-code"', "000000") + `<button class="btn block" data-a="doConfirm" ${L.busy ? "disabled" : ""}>Confirmar</button><div class="btns"><button class="btn line" data-a="loginModo" data-id="entrar">Ya confirmé, entrar</button><button class="btn line" data-a="reenviar">Reenviar código</button></div>`;
+  if (L.modo === "confirmar") {
+    const espera = Math.max(0, Math.ceil(((L.reenvioAte || 0) - Date.now()) / 1000));
+    h += `<p><b>Solo falta confirmar tu correo.</b></p><p>Enviamos un código de 6 dígitos a <b>${esc(L.email)}</b>. Si no aparece en unos minutos, revisa también la carpeta de spam y la pestaña Promociones.</p>` + inp("codigo", "Código del correo", 'inputmode="numeric" autocomplete="one-time-code" maxlength="12"', "000000") + `<button class="btn block" data-a="doConfirm" ${L.busy ? "disabled" : ""}>${L.busy ? "Confirmando…" : "Confirmar y entrar"}</button><div class="btns"><button class="btn line" data-a="reenviar" ${espera || L.busy ? "disabled" : ""}>${espera ? `Reenviar en ${espera} s` : "Reenviar código"}</button><button class="btn line" data-a="loginModo" data-id="entrar">Ya confirmé, entrar</button></div><p class="hint center"><button data-a="corrigirEmail" style="background:none;border:0;color:var(--accent);font-weight:700">Me equivoqué de correo</button></p>`;
+  }
   if (L.modo === "recuperar") h += `<p>Escribe tu correo. Te enviaremos un código para crear una nueva contraseña.</p>` + inp("email", "Correo", 'type="email" inputmode="email"', "tu@correo.com") + `<button class="btn block" data-a="doRecuperar" ${L.busy ? "disabled" : ""}>Enviar código</button><button class="btn line block" data-a="loginModo" data-id="entrar">Volver</button>`;
   if (L.modo === "nova") h += `<p>Escribe el código enviado a <b>${esc(L.email)}</b> y la nueva contraseña.</p>` + inp("codigo", "Código", 'inputmode="numeric" autocomplete="one-time-code"', "000000") + inp("nova", "Nueva contraseña", 'type="password" autocomplete="new-password"', "") + `<button class="btn block" data-a="doNovaSenha" ${L.busy ? "disabled" : ""}>Guardar nueva contraseña</button><button class="btn line block" data-a="loginModo" data-id="entrar">Volver</button>`;
   if (L.err) h += `<div class="note bad">${esc(L.err)}</div>`;
@@ -1179,7 +1206,7 @@ function vInicio() {
   const hr = new Date().getHours(), hello = hr < 12 ? "Buenos días" : hr < 18 ? "Buenas tardes" : "Buenas noches";
   let h = head(`${hello}, ${esc(firstName(m.nome))}`, `${esc(S.emp ? S.emp.nome : "")}${MODE === "demo" ? '<span class="demo-tag">DEMO</span>' : ""}`,
     { action: `<div class="hdr-actions"><button class="iconbtn sm" data-a="toggleTheme" aria-label="Cambiar entre tema claro y oscuro">${ico(isDark() ? "sun" : "moon", 18)}</button><button class="me" data-a="tab" data-r="mais"><span class="avatar sm">${initials(m.nome)}</span>${PAPEIS[m.papel]}</button></div>` });
-  h += banners() + lojaAviso();
+  h += banners() + calcAviso() + lojaAviso();
   const D = DESK(); let hero = "", kpi = "", chart = "";
   const rMes = periodo("mes"), rAnt = periodo("mesAnt");
   if (can("vendas")) {
@@ -2267,7 +2294,7 @@ function initSheet(k, id, t) {
   if (k === "novoMembro") o.vals = { papel: "vendedor", senha: senhaTemp() };
   if (k === "trocarSenha") o.vals = { nova: "", conf: "" };
   if (k === "membro") { const m = Mb(id); o.vals = { papel: m.papel, comissao: dec(m.comissao || 0) }; }
-  if (k === "criarEmp" || k === "entrarEmp") o.vals = { rubro: "vinhos", pais: "BR", ivaSomar: "mais", seuNome: SESSION && SESSION.user && SESSION.user.user_metadata ? SESSION.user.user_metadata.nome || "" : "" };
+  if (k === "criarEmp" || k === "entrarEmp") o.vals = { rubro: "food_confeitaria", pais: "BR", ivaSomar: "mais", seuNome: SESSION && SESSION.user && SESSION.user.user_metadata ? SESSION.user.user_metadata.nome || "" : "" };
   return o;
 }
 
@@ -2782,7 +2809,7 @@ document.addEventListener("click", travarAcao(async e => {
       const pais = PAISES[v.pais] ? v.pais : "BR", docE = docNorm(v.cnpj, pais);
       if (pais === "MX" && docE && !rfcValido(docE)) { s.err = "RFC inválido. Usa 12 caracteres para persona moral (ej.: ABC010203XY1) o 13 para persona física."; renderSheet(); break; }
       s.busy = true; s.err = ""; renderSheet();
-      try { await createCompany({ nome: v.nome.trim(), rubro: v.rubro, pais, ivaSomar: v.ivaSomar !== "incluido", cnpj: docE, cidade: v.cidade, seuNome: v.seuNome.trim() }); toast("Empresa creada. ¡Bienvenido!"); }
+      try { await createCompany({ nome: v.nome.trim(), rubro: v.rubro, pais, ivaSomar: v.ivaSomar !== "incluido", cnpj: docE, cidade: v.cidade, seuNome: v.seuNome.trim() }); if (!(await calcImportar())) toast("Empresa creada. ¡Bienvenido!"); }
       catch (er) { s.busy = false; s.err = er && er.code === "invalid_argument" ? "No tienes permiso para crear datos en esta app. Pide que te inviten como Editor." : "No se pudo crear ahora. Inténtalo de nuevo."; if (ui.sheet === s) renderSheet(); }
       break;
     }
@@ -2800,7 +2827,7 @@ document.addEventListener("click", travarAcao(async e => {
     case "backup": saveFile(`backup-${norm(S.emp ? S.emp.nome : "decanta").replace(/\s+/g, "-")}-${today}.json`, JSON.stringify({ app: APP, exportadoEm: isoT(new Date()), empresa: S.emp, produtos: S.prod, clientes: S.cli, fornecedores: S.forn, pedidos: S.ped, compras: S.comp, financeiro: S.fin, equipe: S.mem, atividade: S.mov }, null, 2)); break;
     case "modeloCSV": { const m = impModelo(ui.impTipo); saveFile(`modelo-${ui.impTipo === "prod" ? "productos" : "clientes"}.csv`, "﻿" + m.cols.join(";") + "\n" + m.ex + "\n"); break; }
     case "importar": importar(); break;
-    default: { const f = (typeof FOOD_A !== "undefined" && FOOD_A[a]) || (typeof CX_A !== "undefined" && CX_A[a]) || (typeof ENC_A !== "undefined" && ENC_A[a]) || (typeof LC_A !== "undefined" && LC_A[a]) || (typeof ASS_A !== "undefined" && ASS_A[a]) || (typeof LOJA_A !== "undefined" && LOJA_A[a]); if (f) await f(t, id, s); }
+    default: { const f = (typeof FOOD_A !== "undefined" && FOOD_A[a]) || (typeof CX_A !== "undefined" && CX_A[a]) || (typeof ENC_A !== "undefined" && ENC_A[a]) || (typeof LC_A !== "undefined" && LC_A[a]) || (typeof ASS_A !== "undefined" && ASS_A[a]) || (typeof LOJA_A !== "undefined" && LOJA_A[a]) || (typeof CALC_A !== "undefined" && CALC_A[a]); if (f) await f(t, id, s); }
   }
 }));
 document.addEventListener("input", e => {
@@ -3192,6 +3219,7 @@ document.addEventListener("click", travarAcao(async e => {
     /* login */
     case "loginModo": ui.login.modo = id; ui.login.err = ""; ui.login.msg = ""; render(); break;
     case "doLogin": case "doSignup": case "doConfirm": case "reenviar": case "doRecuperar": case "doNovaSenha": loginAcao(a); break;
+    case "corrigirEmail": { const L = loginEstado(); pendenteLimpar(); L.modo = "criar"; L.codigo = ""; L.senha = ""; L.err = ""; L.msg = "Corrige el correo y crea la cuenta de nuevo."; render(); break; }
     case "aceitarTermos": {
       if (!ui.aceiteOk) { ui.aceiteErr = "Marca la casilla para continuar."; render(); break; }
       try { await SB.rpc("aceitar_termos", { p_versao: TERMOS_VERSAO, p_origem: "login", p_agente: navigator.userAgent.slice(0, 300) }).then(r => { if (r.error) throw r.error; }); ui.aceiteErr = ""; ui.aceiteOk = false; ui.precisaAceite = false; ui.route = "entrada"; await afterLogin(SESSION, true); }
@@ -3209,6 +3237,28 @@ document.addEventListener("click", travarAcao(async e => {
     }
   }
 }));
+/* Pede um código novo de confirmação. O servidor só aceita um pedido por minuto para o mesmo e-mail:
+   o botão "Reenviar" fica parado com a contagem até poder pedir de novo. */
+async function enviarCodigo(L, email, mostrarErro) {
+  if ((L.reenvioAte || 0) > Date.now()) return false;
+  const { error } = await SB.auth.resend({ type: "signup", email });
+  if (error) { const m = String(error.message || ""), s = Number((m.match(/(\d+)\s*seconds?/) || [])[1]) || 60; L.reenvioAte = Date.now() + s * 1000; if (mostrarErro) { L.busy = false; L.err = /rate|seconds/i.test(m) ? "Espera unos segundos para pedir otro código." : m; L.msg = ""; render(); } return false; }
+  L.reenvioAte = Date.now() + 60000; return true;
+}
+function tickReenvio() {
+  clearTimeout(tickReenvio.h);
+  const L = ui.login; if (ui.route !== "login" || !L || L.modo !== "confirmar") return;
+  const b = document.querySelector('[data-a="reenviar"]'), s = Math.ceil(((L.reenvioAte || 0) - Date.now()) / 1000);
+  if (b) { b.disabled = s > 0 || !!L.busy; b.textContent = s > 0 ? `Reenviar en ${s} s` : "Reenviar código"; }
+  if (s > 0) tickReenvio.h = setTimeout(tickReenvio, 1000);
+}
+/* Enter no teclado envia a tela de login (no código, "Confirmar e entrar") */
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (e.key !== "Enter" || ui.route !== "login" || !t || !t.matches || !t.matches("input[data-l]") || t.type === "checkbox") return;
+  const L = ui.login, acao = L && !L.busy && { entrar: "doLogin", criar: "doSignup", confirmar: "doConfirm", recuperar: "doRecuperar", nova: "doNovaSenha" }[L.modo];
+  if (acao) { e.preventDefault(); loginAcao(acao); }
+});
 async function loginAcao(a) {
   const L = ui.login, email = String(L.email || "").trim().toLowerCase();
   const fim = (err, msg) => { L.busy = false; L.err = err || ""; L.msg = msg || ""; render(); };
@@ -3216,7 +3266,17 @@ async function loginAcao(a) {
   if (!/^\S+@\S+\.\S+$/.test(email) && a !== "doConfirm" && a !== "doNovaSenha" && a !== "reenviar") { fim("Escribe un correo válido."); return; }
   L.busy = true; L.err = ""; render();
   try {
-    if (a === "doLogin") { const { data, error } = await SB.auth.signInWithPassword({ email, password: L.senha || "" }); if (error) throw error; L.senha = ""; fim(); await afterLogin(data.session); return; }
+    if (a === "doLogin") {
+      const { data, error } = await SB.auth.signInWithPassword({ email, password: L.senha || "" });
+      // Conta criada e e-mail sem confirmar (a senha já foi conferida pelo servidor): em vez de um aviso sem saída, vai para a tela do código com um código novo (o primeiro pode ter vencido)
+      if (error && (error.code === "email_not_confirmed" || /not confirmed/i.test(error.message || ""))) {
+        L.senha = ""; L.codigo = ""; L.modo = "confirmar"; pendenteGuardar(email);
+        const novo = await enviarCodigo(L, email);
+        fim("", novo ? "Tu cuenta ya existe. Para entrar, escribe el código que acabamos de enviar a tu correo." : "Tu cuenta ya existe. Para entrar, escribe el código que enviamos a tu correo.");
+        return;
+      }
+      if (error) throw error; L.senha = ""; fim(); await afterLogin(data.session); return;
+    }
     if (a === "doSignup") {
       if (!String(L.nome || "").trim()) { fim("Escribe tu nombre."); return; }
       if (String(L.senha || "").length < 8) { fim("La contraseña debe tener al menos 8 caracteres."); return; }
@@ -3224,10 +3284,20 @@ async function loginAcao(a) {
       const { data, error } = await SB.auth.signUp({ email, password: L.senha, options: { data: { nome: L.nome.trim(), aceite_termos: TERMOS_VERSAO, aceite_em: new Date().toISOString() } } }); if (error) throw error;
       try { localStorage.setItem("saus360-aceite-pend", TERMOS_VERSAO); } catch (e) {}
       L.senha = ""; if (data.session) { fim(); await afterLogin(data.session); return; }
-      L.modo = "confirmar"; fim("", "Cuenta creada. Enviamos un código a tu correo."); return;
+      // E-mail que já tem conta confirmada: o servidor responde sem erro, mas não manda código (lista de identidades vazia)
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) { L.modo = "entrar"; fim("Este correo ya tiene cuenta. Entra o recupera la contraseña."); return; }
+      L.modo = "confirmar"; L.codigo = ""; L.reenvioAte = Date.now() + 60000; pendenteGuardar(email); fim("", "Cuenta creada. Enviamos un código a tu correo."); return;
     }
-    if (a === "doConfirm") { const { data, error } = await SB.auth.verifyOtp({ email, token: String(L.codigo || "").trim(), type: "signup" }); if (error) throw error; fim(); await afterLogin(data.session); return; }
-    if (a === "reenviar") { const { error } = await SB.auth.resend({ type: "signup", email }); if (error) throw error; fim("", "Código reenviado."); return; }
+    if (a === "doConfirm") {
+      const token = String(L.codigo || "").replace(/\D/g, ""); // aceita o código colado com espaço ou traço
+      if (!/^\d{6,10}$/.test(token)) { fim("Escribe los 6 números del código que enviamos a tu correo."); return; }
+      const { data, error } = await SB.auth.verifyOtp({ email, token, type: "signup" }); if (error) throw error; L.codigo = ""; fim(); await afterLogin(data.session); return;
+    }
+    if (a === "reenviar") {
+      if ((L.reenvioAte || 0) > Date.now()) { fim("", "Espera unos segundos para pedir otro código."); return; }
+      if (!(await enviarCodigo(L, email, true))) return;
+      fim("", "Código reenviado. Puede tardar 1 o 2 minutos en llegar."); return;
+    }
     if (a === "doRecuperar") { const { error } = await SB.auth.resetPasswordForEmail(email); if (error) throw error; L.modo = "nova"; fim("", "Enviamos un código a tu correo."); return; }
     if (a === "doNovaSenha") {
       if (String(L.nova || "").length < 8) { fim("La nueva contraseña debe tener al menos 8 caracteres."); return; }
@@ -3240,6 +3310,7 @@ async function loginAcao(a) {
 const _renderFiscal = render;
 render = function () {
   _renderFiscal();
+  if (ui.route === "login" && ui.login && ui.login.modo === "confirmar") tickReenvio();
   if (ui.route === "fiscal" && MODE === "supa" && !ui.fiscalStatus && !ui._fsLoading && can("empresa")) {
     ui._fsLoading = true;
     SupaBE.fn({ acao: "status_credenciais" }).then(r => { ui.fiscalStatus = r; }).catch(() => { ui.fiscalStatus = { configurado: false, ambiente: "homologacao" }; }).finally(() => { ui._fsLoading = false; scheduleRender(); });
@@ -3771,6 +3842,88 @@ document.addEventListener("change", e => {
   if (d.rd === "prod" && ui.rdraft) { ui.rdraft.prod = t.value; render(); }
   if (d.ri != null && d.rk === "p" && ui.rdraft) { const it = ui.rdraft.itens[Number(d.ri)], p = P(t.value); it.p = t.value; if (p && !unCompat(unDe(p)).includes(it.u)) it.u = unDe(p) === "kg" ? "g" : unDe(p) === "l" ? "ml" : unDe(p); render(); }
 });
+
+/* ---- calculadora.js ---- */
+/* ================= Receita trazida da calculadora do site ================= */
+/* A calculadora (saus360.com.br/calculadora-preco-doces/) e o app web ficam no mesmo endereço. Quando a pessoa toca em
+   "Salvar esta receita", a conta fica guardada só neste navegador (localStorage) e entra na empresa quando ela é criada:
+   ingredientes com custo, produto com preço e a ficha técnica. Quem já tem empresa decide no Início.
+   No APK não aparece nada: o armazenamento do app é outro. */
+const CALC_KEY = "saus360-receita", CALC_DIAS = 7;
+const calcTxt = (v, n) => String(v == null ? "" : v).replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+const calcNum = (v, max) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.min(n, max) : 0; };
+function calcLimpar() { try { localStorage.removeItem(CALC_KEY); } catch (e) {} }
+/* Lê e confere tudo de novo: o que está no navegador pode ter sido alterado ou estar incompleto */
+function calcLer() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(CALC_KEY) || "null"); } catch (e) {}
+  if (!d || typeof d !== "object") return null;
+  const idade = Date.now() - Number(d.t);
+  if (!(idade >= -6e5 && idade < CALC_DIAS * 864e5)) { calcLimpar(); return null; }
+  const ings = (Array.isArray(d.ings) ? d.ings : []).slice(0, 40).map(i => i && ({ n: calcTxt(i.n, 50) || "Ingrediente", p: calcNum(i.p, 1e6), q: calcNum(i.q, 1e6), qu: i.qu, u: calcNum(i.u, 1e6), uu: i.uu }))
+    .filter(i => i && i.q > 0 && i.u > 0 && UNIDADES.includes(i.qu) && UNIDADES.includes(i.uu) && conv(1, i.uu, i.qu) != null);
+  const r = { nome: calcTxt(d.nome, 60) || "Mi receta", rende: calcNum(d.rende, 1e5), emb: calcNum(d.emb, 1e5), ind: calcNum(d.ind, 1000), horas: calcNum(d.horas, 1000), vhora: calcNum(d.vhora, 1e5), margem: calcNum(d.margem, 95), taxa: calcNum(d.taxa, 95), preco: r2(calcNum(d.preco, 1e6)), ings };
+  if (!(r.rende > 0) || !(r.preco > 0) || !ings.length) { calcLimpar(); return null; }
+  return r;
+}
+/* Unidade em que o ingrediente fica no estoque: peso em kg, volume em litro, o resto por unidade */
+const calcUn = u => ({ massa: "kg", vol: "l" })[UN_BASE[u][0]] || "un";
+/* O que vai ser cadastrado, sem gravar nada: { prods: [{ id, doc }], rec: { id, doc }, prod } */
+function calcPlano(rc) {
+  const cat = id => cats().some(c => c.id === id) ? id : "outros", prods = [], achados = {};
+  const novo = (doc) => { const id = rid(); prods.push({ id, doc: Object.assign({ ncm: "", cest: "", origem: "0", st: false, forn: "", min: 0, ean: "", loc: "", harmon: "", ativo: true, marca: "", validade: "", pack: "", alerg: "", estoque: 0 }, doc) }); return id; };
+  const precos = v => ({ varejo: v, atacado: v, restaurante: v });
+  const insumo = (nome, un, custo, extra) => {
+    const chave = norm(nome) + "|" + un;
+    if (achados[chave] && Math.abs(achados[chave].custo - custo) < 1e-6) return achados[chave].id;
+    /* já existe na empresa: usa o que está lá, com o custo real dela */
+    const ex = !achados[chave] && S.prod.find(p => p.ativo !== false && ehInsumo(p) && norm(p.nome) === norm(nome) && UN_BASE[unDe(p)] && conv(1, un, unDe(p)) != null);
+    if (ex) { achados[chave] = { id: ex.id, custo }; return ex.id; }
+    const id = novo(Object.assign({ nome: achados[chave] ? `${nome} (2)` : nome, tipo: cat("insumos"), tipoItem: "insumo", un, custo, precos: precos(0) }, extra));
+    if (!achados[chave]) achados[chave] = { id, custo };
+    return id;
+  };
+  let totIng = 0;
+  const itens = rc.ings.map(i => {
+    const un = calcUn(i.qu), tam = conv(i.q, i.qu, un), custo = i.p / tam;
+    totIng += custo * conv(i.u, i.uu, un);
+    return { p: insumo(i.n, un, r4(custo), un === "un" ? { pack: tam > 1 ? dec(r4(tam)) : "" } : { pack: dec(r4(tam)) }), q: i.u, u: i.uu, aprov: 100 };
+  });
+  if (rc.emb > 0) itens.push({ p: insumo(`Empaque · ${rc.nome}`, "un", r4(rc.emb), { tipo: cat("embalagens"), tipoItem: "embalagem" }), q: rc.rende, u: "un", aprov: 100 });
+  /* gás e energia (% dos ingredientes) e mão de obra entram em "Outros custos por receita" */
+  const extra = r2(totIng * rc.ind / 100 + rc.horas * rc.vhora);
+  const tipo = /\b(bolo|torta|cupcake)/.test(norm(rc.nome)) ? "bolos" : /\bkit/.test(norm(rc.nome)) ? "kits" : /\b(pudim|pave|mousse|sobremesa)/.test(norm(rc.nome)) ? "sobremesas" : "doces";
+  const nome = S.prod.some(p => p.ativo !== false && norm(p.nome) === norm(rc.nome)) ? `${rc.nome} (calculadora)` : rc.nome;
+  const custoTot = totIng + rc.emb * rc.rende + extra;
+  const prod = novo({ nome, tipo: cat(tipo), tipoItem: "venda", un: "un", custo: r4(custoTot / rc.rende), precos: precos(rc.preco) });
+  return { prods, prod, nome, rec: { id: rid(), doc: { prod, rend: rc.rende, perda: 0, extra, obs: "", baixa: "producao", itens, ativo: true, ver: 1, hist: [], ts: isoT(new Date()), por: UID } } };
+}
+const calcPode = () => MODE === "supa" && ehFood() && can("ajuste") && CAN_WRITE;
+async function calcImportar() {
+  const rc = calcPode() ? calcLer() : null; if (!rc) return false;
+  const pl = calcPlano(rc);
+  if (!(await commit([...pl.prods.map(x => Store.put("prod", x.id, x.doc)), Store.put("rec", pl.rec.id, pl.rec.doc)]))) return false;
+  calcLimpar();
+  commit([logMov("cadastro", `Receta traída de la calculadora del sitio · ${pl.nome}`, { ps: pl.prods.map(x => x.id) })]);
+  ui.calc = { id: pl.rec.id, ind: "", taxa: rc.taxa ? dec(rc.taxa) : "", marg: dec(rc.margem) };
+  go("receita", pl.rec.id); toast("Tu receta ya está guardada en la cuenta");
+  return true;
+}
+/* Avisos: no login e na escolha da empresa (a receita está esperando) e no Início de quem já tem empresa */
+function calcEspera() {
+  if (MODE !== null || !SB) return "";
+  const rc = calcLer(); if (!rc) return "";
+  return `<div class="note good" style="margin:0 0 12px"><b>${esc(rc.nome)} · ${fmt(rc.preco)}</b><br>${SESSION ? "Solo falta crear tu empresa: la receta entra lista, con los ingredientes y el precio." : ui.login && ui.login.modo === "confirmar" ? "Tu receta está guardada en este navegador. Confirma el código aquí mismo y entra lista." : "Tu receta está guardada en este navegador. Crea la cuenta aquí mismo y entra lista."}</div>`;
+}
+function calcAviso() {
+  if (!calcPode()) return "";
+  const rc = calcLer(); if (!rc) return "";
+  return `<div class="note info" style="margin:0 0 12px"><b>Receta de la calculadora: ${esc(rc.nome)} · ${fmt(rc.preco)}</b><br>¿Quieres guardarla en esta empresa? Entran la ficha técnica, el producto y los ingredientes que todavía no existen.<span class="btns" style="margin-top:8px"><button class="btn sm" data-a="calcSalvar">Guardar receta</button><button class="btn sm line" data-a="calcDescartar">Descartar</button></span></div>`;
+}
+const CALC_A = {
+  calcSalvar: () => calcImportar(),
+  calcDescartar: () => { calcLimpar(); render(); toast("Receta descartada"); }
+};
 
 /* ---- pdv.js ---- */
 /* ================= Ponto de venda: caixa, troco e limite de desconto =================
